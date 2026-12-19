@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pase UTI</title>
+<meta name="theme-color" content="#1746d1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pase UTI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon-192.png" alt="" width="34" height="34"><div><h1>Pase UTI</h1><span id="nPt">0 pacientes</span></div></div>
+  <div class="hb">
+    <button id="syncBtn" class="pill" data-st="off">Drive: no conectado</button>
+    <button id="calcBtn">Calculadoras</button>
+    <button id="handBtn">Entrega de turno</button>
+    <button id="setBtn" aria-label="Ajustes">Ajustes</button>
+  </div>
+</header>
+<div class="app">
+  <aside class="side">
+    <div class="sbar"><input id="q" type="search" placeholder="Buscar cama o diagnóstico" aria-label="Buscar"><button class="p" id="addPt">+ Paciente</button></div>
+    <div id="list" class="list"></div>
+    <p class="note">Usa solo cama e iniciales. Nunca nombres ni RUT.</p>
+  </aside>
+  <main id="detail" class="detail"></main>
+</div>
+<div class="ov" id="ov" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
