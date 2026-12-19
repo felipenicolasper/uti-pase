@@ -112,19 +112,32 @@ function screenSetPin(migrateTxt) {
       const txt = migrateTxt || ls.get(KP) || JSON.stringify({ pts: [], cfg: {}, sync: {} });
       ls.set(KE, await encWith(key, salt, txt));
       const chk = await tryDecrypt(pin); if (chk.txt !== txt) throw new Error('verificación');
-      ls.del(KP); ss.del('uti-migrate'); ls.set(KM, 'own'); [KF, KW].forEach(ls.del);
-      mode = 'own'; plain = txt; start();
+      ls.set(KM, 'own'); [KF, KW].forEach(ls.del);
+      mode = 'own'; plain = txt; start(); ls.del(KP); ss.del('uti-migrate');
     } catch (e) { first = ''; ask(); setTimeout(() => { const x = document.getElementById('lkErr'); if (x) x.textContent = 'No se pudo cifrar en este dispositivo (' + e.message + ').'; }, 0); }
   });
   ask();
 }
 
+function mergeLeftover(txt) {
+  const raw = ls.get(KP); if (!raw) return txt;
+  try {
+    const a = JSON.parse(txt), b = JSON.parse(raw); if (!b || !Array.isArray(b.pts)) return txt;
+    const m = new Map((a.pts || []).map(p => [p.id, p]));
+    b.pts.forEach(p => { const o = m.get(p.id); if (p && p.id && (!o || (p.upd || 0) > (o.upd || 0))) m.set(p.id, p); });
+    a.pts = [...m.values()]; if (b.sync && (b.sync.last || 0) > ((a.sync || {}).last || 0)) a.sync = b.sync; return JSON.stringify(a);
+  } catch (e) { return txt; }
+}
+function screenUpdating() {
+  show(`${logo}<h1>Actualizando Pase UTI</h1><p class="lks">Se cargó una mezcla de la versión nueva y la anterior. Tus datos no se tocaron.</p><p class="lks">Cierra la app y vuelve a abrirla en unos minutos. En un computador puedes forzar la recarga con <b>Ctrl + Shift + R</b> (en Mac, <b>Cmd + Shift + R</b>).</p><div class="ch"><button type="button" id="lkRe"><b>Reintentar ahora</b><span>Recargar la página</span></button></div>`);
+  document.getElementById('lkRe').onclick = () => location.reload();
+}
 function screenUnlock() {
   pinPad('Pase UTI', 'Ingresa tu PIN', async (pin, err) => {
     const wait = +(ls.get(KW) || 0) - Date.now();
     if (wait > 0) { err(`Demasiados intentos. Espera ${Math.ceil(wait / 1000)} s.`); return; }
     status('Verificando…');
-    try { const r = await tryDecrypt(pin); key = r.k; salt = r.s; plain = r.txt; [KF, KW].forEach(ls.del); mode = 'own'; start(); }
+    try { const r = await tryDecrypt(pin); key = r.k; salt = r.s; plain = mergeLeftover(r.txt); [KF, KW].forEach(ls.del); mode = 'own'; if (plain !== r.txt) ls.set(KE, await encWith(key, salt, plain)); start(); ls.del(KP); }
     catch (e) {
       const f = +(ls.get(KF) || 0) + 1; ls.set(KF, String(f));
       if (f >= 5) { const s = 30 * 2 ** (f - 5); ls.set(KW, String(Date.now() + s * 1000)); err(`PIN incorrecto. Espera ${s} s para reintentar.`); }
@@ -165,6 +178,7 @@ function screenEnded(info) {
 function start() { hide(); started = true; last = Date.now(); window.UTI_START(); }
 
 function boot() {
+  if (typeof window.UTI_START !== 'function') return screenUpdating();
   const ended = ss.get('uti-ended');
   if (ended) { ss.del('uti-ended'); let i = { msg: 'Saliste de la sesión.', ok: true }; try { i = JSON.parse(ended); } catch (e) {} return screenEnded(i); }
   if (ss.get(KM) === 'shared') { mode = 'shared'; plain = ss.get(KP); return start(); }
