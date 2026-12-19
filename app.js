@@ -37,9 +37,9 @@ const newPt = () => ({ id: uid(), cama: '', ini: '', edad: '', sexo: '', peso: '
   sv: [], dva: [], inv: [], atb: [], cult: [], bh: [], labs: [], ic: [], pend: [], alta: [], upd: Date.now() });
 function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); p.ant = Object.assign(b.ant, p.ant); p.ev = Object.assign(b.ev, p.ev); p.ev.ef = Object.assign({}, p.ev.ef); p.ev.pl = Object.assign({}, p.ev.pl); return p; }
 DB.pts.forEach(norm);
-const SORT = { sv: 't', labs: 'fecha', bh: 'fecha' };
+const SORT = { sv: r => r.t, labs: r => (r.fecha || '') + 'T' + (r.hora || ''), bh: r => r.fecha };
 function touch(p) {
-  for (const k in SORT) { const f = SORT[k]; p[k].sort((a, b) => String(b[f] || '').localeCompare(String(a[f] || ''))); }
+  for (const k in SORT) { const f = SORT[k]; p[k].sort((a, b) => String(f(b) || '').localeCompare(String(f(a) || ''))); }
   if (p.demo) delete p.demo;
   p.upd = Date.now(); DB.sync.dirty = true; persist(); scheduleSync(); setStatus();
 }
@@ -149,7 +149,7 @@ const LIST = {
   cult: { add: () => ({ tipo: 'Hemocultivo', fecha: today(), res: '' }), cols: [{ k: 'tipo', l: 'Muestra', type: 'select', opts: ['Hemocultivo', 'Urocultivo', 'Cultivo aspirado traqueal', 'LBA', 'Punta de catéter', 'Cultivo de herida', 'Líquido pleural', 'LCR', 'Otro'] }, { k: 'fecha', l: 'Tomado', type: 'date' }, { k: 'res', l: 'Resultado (vacío = pendiente)' }] },
   bh: { add: () => ({ fecha: today(), h: '24', ing: '', egr: '', diu: '' }), cols: [{ k: 'fecha', l: 'Fecha', type: 'date' }, { k: 'h', l: 'Horas', n: 1 }, { k: 'ing', l: 'Ingresos mL', n: 1 }, { k: 'egr', l: 'Egresos totales mL', n: 1 }, { k: 'diu', l: 'Diuresis mL', n: 1 },
     { l: 'Balance', calc: r => sgn(balOf(r)) }, { l: 'mL/kg/h', calc: (r, p) => fmt(diuKg(r, p), 2), cls: (r, p) => { const d = diuKg(r, p); return d != null && d < 0.5 ? 'r' : ''; } }, { l: 'Acumulado', calc: (r, p, i) => sgn(acum(p, i)) }] },
-  labs: { add: () => ({ fecha: today() }), cols: [{ k: 'fecha', l: 'Fecha', type: 'date' }, ...LABS.map(x => ({ k: x.k, l: x.l, n: 1, bad: x.bad, trend: 1 }))] },
+  labs: { add: () => ({ fecha: today(), hora: nowLocal().slice(11, 16) }), cols: [{ k: 'fecha', l: 'Fecha', type: 'date' }, { k: 'hora', l: 'Hora', type: 'time' }, ...LABS.map(x => ({ k: x.k, l: x.l, n: 1, bad: x.bad, trend: 1 }))] },
   ic: { add: () => ({ esp: '', fecha: today(), estado: 'Solicitada', nota: '' }), cols: [{ k: 'esp', l: 'Especialidad' }, { k: 'fecha', l: 'Solicitada', type: 'date' }, { k: 'estado', l: 'Estado', type: 'select', opts: ['Solicitada', 'Evaluado', 'Respondida'] }, { k: 'nota', l: 'Indicaciones' }] }
 };
 const RASS = [[4, 'Combativo', 'Violento, peligro inmediato para el personal'], [3, 'Muy agitado', 'Se retira tubos o catéteres; agresivo'], [2, 'Agitado', 'Movimientos frecuentes sin propósito; lucha con el ventilador'], [1, 'Inquieto', 'Ansioso, movimientos no agresivos'], [0, 'Alerta y tranquilo', ''], [-1, 'Somnoliento', 'Despierta a la voz y mantiene contacto visual >10 s'], [-2, 'Sedación leve', 'Despierta a la voz, contacto visual <10 s'], [-3, 'Sedación moderada', 'Se mueve o abre los ojos a la voz, sin contacto visual'], [-4, 'Sedación profunda', 'Sin respuesta a la voz; se mueve al estímulo físico'], [-5, 'No despertable', 'Sin respuesta a la voz ni al estímulo físico']];
@@ -160,10 +160,9 @@ const ANT = [['med', 'Médicos'], ['farm', 'Fármacos'], ['qx', 'Quirúrgicos'],
 const EF = [['gen', 'General'], ['piel', 'Piel y mucosas'], ['cyc', 'Cabeza y cuello'], ['tor', 'Tórax'], ['pulm', 'Pulmonar'], ['card', 'Cardíaco'], ['abd', 'Abdomen'], ['gu', 'Genitourinario'], ['ext', 'Extremidades'], ['neuro', 'Neurológico']];
 const PL = [['neuro', 'Neurológico/sedoanalgesia'], ['hemo', 'Hemodinamia/CV'], ['resp', 'Respiratorio'], ['inf', 'Infeccioso'], ['nefro', 'Nefrológico'], ['dig', 'Digestivo/nutrición'], ['meta', 'Metabólico'], ['hema', 'Hematológico/profilaxis']];
 const LABG = [['Hemograma', ['hb', 'gb', 'plq']], ['Inflamatorios', ['pcr', 'pct']], ['ELP y función renal', ['na', 'k', 'cl', 'crea', 'bun']], ['Gases', ['ph', 'pco2', 'pao2', 'hco3', 'lact']], ['Coagulación', ['inr']], ['Hepático', ['bili']]];
-function normalTxt(k, p) {
-  const o = p.sexo === 'F' ? 'a' : p.sexo === 'M' ? 'o' : 'o/a';
-  return {
-    gen: `Paciente vigil, orientad${o} en TEP. Atención conservada, colabora con el examen, asintomátic${o}, afebril, buena mecánica respiratoria, sin requerimientos de O2.`,
+const NORM_DEF = {
+  ef: {
+    gen: 'Paciente vigil, orientado/a en TEP. Atención conservada, colabora con el examen, asintomático/a, afebril, buena mecánica respiratoria, sin requerimientos de O2.',
     piel: 'Hidratadas, perfusión conservada (llene capilar <2 segundos).',
     cyc: 'Facie no característica. Escleras limpias, conjuntivas rosadas. Mucosa oral sin lesiones. Yugulares no ingurgitadas, no palpo adenopatías.',
     tor: 'Simétrico, expansibilidad conservada.',
@@ -172,9 +171,32 @@ function normalTxt(k, p) {
     abd: 'Sin lesiones visibles. RHA (+), blando, depresible e indoloro. Murphy (-), Blumberg (-). No palpo visceromegalias.',
     gu: 'No evaluado formalmente.',
     ext: 'Superiores bien perfundidas, VVP sana. Inferiores edema (-), pulsos (+/+), sin dolor a la palpación superficial ni profunda.',
-    neuro: `Vigil, orientad${o} en TEP, lenguaje fluido y coherente, nomina, repite, sigue órdenes. RFM consensuado y directo (+). Pares craneales indemnes. Sin dismetrías ni disdiadococinesia. Sensibilidad superficial y profunda conservada. M5 en todas las extremidades. Reflejos presentes. RCP indiferente/flexor. Marcha no evaluada.`
-  }[k];
-}
+    neuro: 'Vigil, orientado/a en TEP, lenguaje fluido y coherente, nomina, repite, sigue órdenes. RFM consensuado y directo (+). Pares craneales indemnes. Sin dismetrías ni disdiadococinesia. Sensibilidad superficial y profunda conservada. M5 en todas las extremidades. Reflejos presentes. RCP indiferente/flexor. Marcha no evaluada.'
+  },
+  pl: {
+    neuro_p: 'VIGIL, ORIENTADO/A, SIN DÉFICIT NEUROLÓGICO FOCAL. SIN SEDACIÓN, DOLOR CONTROLADO, SIN DELIRIUM (CAM-ICU NEGATIVO).',
+    neuro_plan: 'ANALGESIA SOS. PREVENCIÓN DE DELIRIUM: REORIENTACIÓN, CICLO SUEÑO-VIGILIA, MOVILIZACIÓN PRECOZ.',
+    hemo_p: 'HD ESTABLE, BIEN PERFUNDIDO/A, SIN REQUERIMIENTO DE DVA. SERIE ROJA CONSERVADA, SIN CRITERIOS DE TRANSFUSIÓN.',
+    hemo_plan: 'MONITORIZACIÓN HEMODINÁMICA.',
+    resp_p: 'BUENA MECÁNICA VENTILATORIA, SIN APREMIO RESPIRATORIO. NORMOSATURANDO AMBIENTAL.',
+    resp_plan: 'O2 SOS PARA MANTENER SAT >93%.',
+    inf_p: 'AFEBRIL, PII BAJOS, SIN EVIDENCIA DE FOCO INFECCIOSO ACTIVO, SIN INDICACIÓN DE ANTIBIOTERAPIA.',
+    inf_plan: 'SI FIEBRE, PANCULTIVAR.',
+    nefro_p: 'FUNCIÓN RENAL CONSERVADA, ELP EN RANGO, DIURESIS ESPONTÁNEA.',
+    nefro_plan: 'MANTENER EUVOLEMIA, EVITAR NEFROTÓXICOS.',
+    dig_p: 'ABDOMEN BLANDO E INDOLORO, TRÁNSITO INTESTINAL CONSERVADO. TOLERANDO RÉGIMEN ___.',
+    dig_plan: 'AVANZAR RÉGIMEN SEGÚN TOLERANCIA.',
+    meta_p: 'BUEN CONTROL METABÓLICO, GLICEMIAS EN RANGO.',
+    meta_plan: 'CONTROL CON HGT CADA 12 H.',
+    hema_p: 'SIN SANGRADO ACTIVO, PLAQUETAS EN RANGO, SIN COAGULOPATÍA.',
+    hema_plan: 'MANTENER PROFILAXIS DE TVP Y DE ÚLCERA POR ESTRÉS.',
+    social: 'PENDIENTE ENTREGA DE INFORMACIÓN A FAMILIARES.'
+  }
+};
+const normRaw = (g, k) => { const o = DB.cfg.nrm?.[g]?.[k]; return o != null ? o : (NORM_DEF[g][k] ?? ''); };
+const sexed = (t, p) => p.sexo === 'F' || p.sexo === 'M' ? t.replace(/([a-záéíóúñ]+)(o)\/(a)\b/gi, (m, r, o, a) => r + (p.sexo === 'M' ? o : a)) : t;
+const normalTxt = (k, p) => sexed(normRaw('ef', k), p);
+const normalPl = (k, p) => sexed(normRaw('pl', k), p);
 const tv = s => String(s ?? '').trim();
 const dec = s => tv(s).replace('.', ',');
 function evoWarn(p) {
@@ -216,7 +238,7 @@ function evolucion(p) {
   if (l0) {
     const prev = k => { for (let j = 1; j < p.labs.length; j++) if (num(p.labs[j][k]) != null) return p.labs[j][k]; return null; };
     const lab = k => { const x = LABS.find(y => y.k === k), pv = prev(k); return `${x.l.replace(' ×10³', '')} ${dec(l0[k])}${pv != null ? ' ← ' + dec(pv) : ''}`; };
-    sec(`LABORATORIO ${dm(l0.fecha)} (HOY ← PREVIO):`, LABG.map(([g, ks]) => { const h = ks.filter(k => num(l0[k]) != null); return h.length ? `${g}: ${h.map(lab).join('   ')}` : null; }).filter(Boolean));
+    sec(`LABORATORIO ${dm(l0.fecha)}${l0.hora ? ' ' + l0.hora : ''} (ACTUAL ← PREVIO):`, LABG.map(([g, ks]) => { const h = ks.filter(k => num(l0[k]) != null); return h.length ? `${g}: ${h.map(lab).join('   ')}` : null; }).filter(Boolean));
   }
   if (p.cult.length) sec('CULTIVOS:', p.cult.map(r => `${r.tipo} (${dm(r.fecha)}): ${tv(r.res) || 'pendiente'}`));
   const P = [];
@@ -280,8 +302,8 @@ const oin = (p, o, k, l, x = {}) => `<label>${l}<input data-o="${o}" data-k="${k
 function table(p, key) {
   const C = LIST[key], rows = p[key];
   if (!rows.length) return '<p class="muted">Sin registros.</p>';
-  return `<div class="scroll"><table class="et"><thead><tr>${C.cols.map(c => `<th>${c.l}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) =>
-    `<tr>${C.cols.map(c => `<td>${cell(p, key, c, r, i)}</td>`).join('')}<td><button class="x" data-del="${key}" data-i="${i}" aria-label="Eliminar fila">✕</button></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="et"><thead><tr><th></th>${C.cols.map(c => `<th>${c.l}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) =>
+    `<tr><td><button class="x" data-del="${key}" data-i="${i}" aria-label="Eliminar fila">✕</button></td>${C.cols.map(c => `<td>${cell(p, key, c, r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function cell(p, key, c, r, i) {
   if (c.calc) return `<span class="calc ${c.cls ? c.cls(r, p, i) : ''}">${esc(c.calc(r, p, i))}</span>`;
@@ -317,7 +339,7 @@ const T = {
     <div class="f">${fta(p, 'sint', 'Síntesis (una línea)', { rows: 2, ph: 'Paciente de __ años, cursando ___, día __ UTI…' })}${ftp(p, 'ev.h24', 'Evolución últimas 24 h', { rows: 3, ph: 'Subjetivo, eventos de la noche…' })}</div>
     <p class="muted">Signos vitales, balance, tratamiento, dispositivos, laboratorio, cultivos y pendientes se toman solos de las otras pestañas.</p></section>
     <section class="card"><h3>Examen físico <small>parte en blanco; "Normal" pega el texto estándar</small></h3><div class="f">${EF.map(([k, l]) => `<label class="full"><span class="sysh">${l}<button type="button" class="mini" data-norm="${k}">Normal</button></span><textarea data-path="ev.ef.${k}" rows="2">${esc(p.ev.ef[k] ?? '')}</textarea></label>`).join('')}</div></section>
-    <section class="card"><h3>Planes y problemas</h3><div class="f">${PL.map(([k, l]) => `<div class="full sysb"><b>${l}</b>${k === 'hema' ? `<div class="f" style="margin:6px 0">${ftpIn(p, 'ev.tvp', 'Profilaxis TVP')}${ftpIn(p, 'ev.ue', 'Profilaxis úlcera por estrés')}</div>` : ''}${ftp(p, `ev.pl.${k}_p`, 'Evaluación', { rows: 2 })}${ftp(p, `ev.pl.${k}_plan`, 'Plan', { rows: 2 })}</div>`).join('')}${ftp(p, 'ev.social', 'Social', { rows: 2 })}</div></section>
+    <section class="card"><h3>Planes y problemas <small>"Normal" pega tu texto estándar; revísalo siempre</small></h3><div class="f">${PL.map(([k, l]) => `<div class="full sysb"><span class="sysh"><b>${l}</b><button type="button" class="mini" data-npl="${k}">Normal</button></span>${k === 'hema' ? `<div class="f" style="margin:6px 0">${ftpIn(p, 'ev.tvp', 'Profilaxis TVP')}${ftpIn(p, 'ev.ue', 'Profilaxis úlcera por estrés')}</div>` : ''}${ftp(p, `ev.pl.${k}_p`, 'Evaluación', { rows: 2 })}${ftp(p, `ev.pl.${k}_plan`, 'Plan', { rows: 2 })}</div>`).join('')}<div class="full sysb"><span class="sysh"><b>Social</b><button type="button" class="mini" data-npl="social">Normal</button></span>${ftp(p, 'ev.social', '', { rows: 2 })}</div></div></section>
     <div class="row"><button class="p" data-act="evo">Generar evolución</button></div>`;
   },
   res: p => {
@@ -376,11 +398,16 @@ D.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const p = curPt(); if (!p) return; const d = b.dataset;
   if (d.tab) { tab = d.tab; renderDetail(); return; }
   if (d.add) { const r = LIST[d.add].add(); p[d.add].unshift(r); touch(p); renderAll(); return; }
-  if (d.del) { e.preventDefault(); p[d.del].splice(+d.i, 1); touch(p); renderAll(); return; }
+  if (d.del) { e.preventDefault(); const k = d.del, i = +d.i, go = () => { p[k].splice(i, 1); touch(p); renderAll(); };
+    if (k === 'labs') { const r = p.labs[i]; confirmDlg('¿Eliminar este examen?', `Se borra la fila del ${dm(r?.fecha) || '?'}${r?.hora ? ' ' + r.hora : ''} con todos sus valores.`, go); } else go(); return; }
   if (d.act === 'back') { view = 'list'; renderAll(); return; }
   if (d.act === 'evo') { openEvo(p); return; }
   if (d.norm) { const ta = D.querySelector(`[data-path="ev.ef.${d.norm}"]`), put = () => { setPath(p, 'ev.ef.' + d.norm, normalTxt(d.norm, p)); if (!p.ev.fecha) p.ev.fecha = today(); touch(p); renderDetail(); };
     if (tv(ta?.value || p.ev.ef[d.norm])) confirmDlg('¿Reemplazar el texto?', 'Este sistema ya tiene texto escrito. Se reemplazará por el texto normal estándar.', put, 'Reemplazar', false); else put(); return; }
+  if (d.npl) { const k = d.npl, paths = k === 'social' ? [['ev.social', 'social']] : [[`ev.pl.${k}_p`, k + '_p'], [`ev.pl.${k}_plan`, k + '_plan']];
+    const put = () => { paths.forEach(([path, nk]) => { const t = normalPl(nk, p); if (t) setPath(p, path, t); }); if (!p.ev.fecha) p.ev.fecha = today(); touch(p); renderDetail(); };
+    const has = paths.some(([path]) => tv(D.querySelector(`[data-path="${path}"]`)?.value || getPath(p, path)));
+    if (has) confirmDlg('¿Reemplazar el texto?', 'Este sistema ya tiene evaluación o plan escritos. Se reemplazarán por tu texto normal.', put, 'Reemplazar', false); else put(); return; }
   if (d.act === 'newday') { confirmDlg('¿Empezar la evolución de hoy?', 'Se borran la evolución de 24 h y el examen físico. Se mantienen la síntesis, los planes y todo lo demás.', () => { p.ev.h24 = ''; p.ev.ef = {}; p.ev.fecha = today(); touch(p); renderAll(); }, 'Empezar día', false); return; }
   if (d.act === 'sug') { const have = new Set(p.alta.map(x => x.txt)); ALTA_SUG.forEach(t => have.has(t) || p.alta.push({ txt: t, done: false })); touch(p); renderAll(); return; }
   if (d.act === 'delpt') confirmDlg(`¿Eliminar la cama ${p.cama || '?'}?`, 'Se borrarán todos sus datos en este dispositivo y en Drive. No se puede deshacer.', () => {
@@ -418,7 +445,7 @@ function handoff() {
     if (p.inv.length) L.push('Invasivos: ' + p.inv.map(r => `${r.tipo}${r.sitio ? ' ' + r.sitio : ''} ${dayN(r.fecha)}`).join('; '));
     const cp = p.cult.filter(r => !r.res); if (cp.length) L.push('Cultivos pendientes: ' + cp.map(r => `${r.tipo} (${dm(r.fecha)})`).join('; '));
     const cr = p.cult.filter(r => r.res); if (cr.length) L.push('Cultivos: ' + cr.map(r => `${r.tipo}: ${r.res}`).join('; '));
-    const lb = p.labs[0]; if (lb) { const v = LABS.filter(x => num(lb[x.k]) != null).map(x => `${x.l} ${lb[x.k]}`); if (v.length) L.push(`Lab ${dm(lb.fecha)}: ${v.join(', ')}`); }
+    const lb = p.labs[0]; if (lb) { const v = LABS.filter(x => num(lb[x.k]) != null).map(x => `${x.l} ${lb[x.k]}`); if (v.length) L.push(`Lab ${dm(lb.fecha)}${lb.hora ? ' ' + lb.hora : ''}: ${v.join(', ')}`); }
     if (sf.n) L.push(`SOFA ${sf.total}${sf.n < 6 ? ` (${sf.n}/6 componentes)` : ''}`);
     if (a.length) L.push('⚠ ' + a.join(', '));
     if (p.tto) L.push('Tto: ' + p.tto.split('\n').filter(Boolean).join('; '));
@@ -490,10 +517,12 @@ function openSettings() {
   <div class="row"><button class="p" id="conB">${st.on ? 'Sincronizar ahora' : 'Conectar con Drive'}</button>${st.on ? '<button id="disB">Desconectar</button>' : ''}</div>
   <p class="muted">URL de redirección para Google Cloud: <b>${esc(redirectUri())}</b></p></section>
   <section class="card"><h3>Firma de la evolución</h3><div class="f"><label>Tu nombre (INT.)<input id="cInt" value="${esc(DB.cfg.int || '')}"></label><label>Servicio<input id="cServ" value="${esc(DB.cfg.serv || '')}"></label></div></section>
+  <section class="card"><h3>Textos normales</h3><p class="muted">Los textos que pega el botón "Normal" en examen físico y planes. Escribe "o/a" (orientado/a) y la app lo ajusta al sexo del paciente.</p><button id="nrmB">Editar textos normales</button></section>
   <section class="card"><h3>Respaldo manual</h3><div class="row"><button id="expB">Descargar respaldo</button><label class="p" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;min-height:44px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer">Importar respaldo<input type="file" id="impF" accept=".json,application/json" hidden></label></div></section>
   <section class="card"><h3>Borrar datos de este dispositivo</h3><p class="muted">Útil al terminar la rotación. No borra el archivo en Drive.</p><button class="danger" id="wipeB">Borrar todo</button></section>`);
   const saveCid = () => { DB.cfg.clientId = $('cid').value.trim(); persist(); };
   $('cid').addEventListener('change', saveCid);
+  $('nrmB').addEventListener('click', openNorm);
   $('cInt').addEventListener('change', e => { DB.cfg.int = e.target.value.trim(); persist(); });
   $('cServ').addEventListener('change', e => { DB.cfg.serv = e.target.value.trim(); persist(); });
   $('conB').addEventListener('click', () => { saveCid(); if (DB.sync.on && tok()) { closeDlg(); sync(true); } else connect(); });
@@ -503,6 +532,15 @@ function openSettings() {
   $('wipeB').addEventListener('click', () => confirmDlg('¿Borrar todos los datos de este dispositivo?', 'Se eliminan los pacientes guardados aquí. El archivo en Google Drive no se toca.', () => { DB.pts = []; DB.sync = {}; DB.seeded = true; persist(); cur = null; setStatus(); renderAll(); }));
 }
 $('setBtn').addEventListener('click', openSettings);
+function openNorm() {
+  const ta = (g, k, l) => `<label class="full">${l}<textarea data-nrm="${g}.${k}" rows="3">${esc(normRaw(g, k))}</textarea></label>`;
+  openDlg(head('Textos normales') + `<p class="muted">Se guardan solos al salir de cada campo y se sincronizan con Drive.</p>
+  <section class="card"><h3>Examen físico</h3><div class="f">${EF.map(([k, l]) => ta('ef', k, l)).join('')}</div></section>
+  <section class="card"><h3>Planes y problemas</h3><div class="f">${PL.map(([k, l]) => ta('pl', k + '_p', l + ' — evaluación') + ta('pl', k + '_plan', l + ' — plan')).join('')}${ta('pl', 'social', 'Social')}</div></section>
+  <div class="row" style="justify-content:space-between"><button class="danger" id="nrmR">Restaurar textos originales</button><button class="p" data-close>Listo</button></div>`);
+  dlg.onchange = e => { const t = e.target; if (!t.dataset.nrm) return; const [g, k] = t.dataset.nrm.split('.'); DB.cfg.nrm = DB.cfg.nrm || {}; DB.cfg.nrm[g] = DB.cfg.nrm[g] || {}; DB.cfg.nrm[g][k] = t.value.trim(); DB.cfg.nrmUpd = Date.now(); DB.sync.dirty = true; persist(); scheduleSync(); toast('Texto guardado'); };
+  $('nrmR').addEventListener('click', () => confirmDlg('¿Restaurar los textos originales?', 'Se pierden los cambios que hiciste a los textos normales.', () => { DB.cfg.nrm = {}; DB.cfg.nrmUpd = Date.now(); DB.sync.dirty = true; persist(); scheduleSync(); toast('Textos originales restaurados'); }, 'Restaurar'));
+}
 
 /* ============ Google Drive ============ */
 const SCOPE = 'https://www.googleapis.com/auth/drive.file', FILE = 'uti-pase-datos.json';
@@ -552,8 +590,9 @@ async function sync(manual) {
       const l = await (await api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&orderBy=modifiedTime%20desc&fields=files(id)`)).json();
       if (l.files && l.files[0]) { id = l.files[0].id; remote = await (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json(); }
     }
-    const changed = remote && Array.isArray(remote.pts) ? merge(remote.pts) : false;
-    const body = JSON.stringify({ app: 'uti-pase', v: 1, saved: Date.now(), pts: DB.pts.filter(p => !p.demo) });
+    let changed = remote && Array.isArray(remote.pts) ? merge(remote.pts) : false;
+    if (remote && remote.nrm && (remote.nrm.upd || 0) > (DB.cfg.nrmUpd || 0)) { DB.cfg.nrm = remote.nrm.data || {}; DB.cfg.nrmUpd = remote.nrm.upd; persist(); changed = true; }
+    const body = JSON.stringify({ app: 'uti-pase', v: 1, saved: Date.now(), pts: DB.pts.filter(p => !p.demo), nrm: { data: DB.cfg.nrm || {}, upd: DB.cfg.nrmUpd || 0 } });
     if (id) await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
     else {
       const bd = 'uti' + uid();

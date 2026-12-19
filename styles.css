@@ -134,3 +134,4 @@ button.mini{min-height:34px;padding:0 12px;font-size:14px;color:var(--pri)}
 .sysb>b{font-size:16px}
 .sysb label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 .sysb textarea,.sysb input{color:var(--ink);font-weight:400}
+.et input.t-time{min-width:100px}

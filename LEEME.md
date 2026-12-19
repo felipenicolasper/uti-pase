@@ -69,7 +69,7 @@ Usa **solo cama e iniciales**. No ingreses nombres, RUT, fotos ni datos que iden
 - **Error "redirect_uri_mismatch":** la URI que registraste en Google Cloud no coincide exactamente. En Ajustes la app muestra la URL exacta que debes registrar.
 - **Error "access_denied":** no agregaste tu correo como usuario de prueba (paso 3a.4).
 
-## Actualizar la app (versión 2: evolución)
+## Actualizar la app a una versión nueva
 
 1. En tu repositorio de GitHub toca **Add file → Upload files**.
 2. Sube estos 3 archivos del zip nuevo: `app.js`, `styles.css` y `sw.js`. GitHub reemplaza los anteriores.
