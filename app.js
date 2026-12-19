@@ -34,10 +34,10 @@ const live = () => DB.pts.filter(p => !p.deleted);
 const newPt = () => ({ id: uid(), cama: '', ini: '', edad: '', sexo: '', peso: '', talla: '', ingreso: today(), dx: '', alergias: '', tto: '', nota: '',
   grav: '', cont: '', prop: '', ingSua: '', ingSala: '', motivo: '', anam: '', labsIng: '', sint: '',
   ant: { med: '', farm: '', qx: '', hosp: '', hab: '', inm: '', func: '', soc: '' },
-  ev: { fecha: '', h24: '', ef: {}, pl: {}, tvp: '', ue: '', social: '' },
+  ev: { fecha: '', h24: '', ef: {}, pl: {}, tvp: '', ue: '', social: '', ck: {} }, xshow: [],
   sed: { rass: '', cam: '', gcs: '', sedo: '' }, vm: { soporte: '', modo: '', fio2: '', peep: '', vt: '', pao2: '' },
   sv: [], dva: [], inv: [], atb: [], cult: [], bh: [], labs: [], ic: [], pend: [], alta: [], upd: Date.now() });
-function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); p.ant = Object.assign(b.ant, p.ant); p.ev = Object.assign(b.ev, p.ev); p.ev.ef = Object.assign({}, p.ev.ef); p.ev.pl = Object.assign({}, p.ev.pl); if (p.nota && !p.cont) { p.cont = p.nota; p.nota = ''; } return p; }
+function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); p.ant = Object.assign(b.ant, p.ant); p.ev = Object.assign(b.ev, p.ev); p.ev.ef = Object.assign({}, p.ev.ef); p.ev.pl = Object.assign({}, p.ev.pl); p.ev.ck = Object.assign({}, p.ev.ck); if (p.nota && !p.cont) { p.cont = p.nota; p.nota = ''; } return p; }
 DB.pts.forEach(norm);
 const SORT = { sv: r => r.t, labs: r => (r.fecha || '') + 'T' + (r.hora || ''), bh: r => r.fecha };
 function touch(p) {
@@ -76,7 +76,7 @@ if (!DB.pts.length && !DB.sync.last && !DB.seeded) { DB.pts.push(demoPt()); DB.s
 /* ============ cálculos clínicos ============ */
 const lastSV = p => p.sv[0] || null;
 const pamOf = r => { const s = num(r?.pas), d = num(r?.pad); return s != null && d != null ? Math.round((s + 2 * d) / 3) : null; };
-const lastLab = (p, k) => { for (const r of p.labs) { const v = num(r[k]); if (v != null) return { v, f: r.fecha }; } return null; };
+const lastLab = (p, k) => { for (const r of p.labs) { const v = num(r[k]); if (v != null) return { v, f: r.fecha, h: r.hora || '' }; } return null; };
 const conc = r => { const mg = num(r.mg), ml = num(r.ml); return mg != null && ml ? mg * 1000 / ml : null; };
 function dvaDose(r, p) {
   const c = conc(r), v = num(r.vel), w = num(p.peso); if (c == null || v == null) return null;
@@ -94,24 +94,27 @@ const acum = (p, i) => { let s = 0, any = false; for (let j = i; j < p.bh.length
 const dvaOn = p => p.dva.some(r => num(r.vel) > 0);
 const SUP = ['CNAF', 'VMNI', 'VMI'];
 
-function alerts(p) {
-  const a = [], s = lastSV(p);
+function alertsInfo(p) {
+  const a = [], s = lastSV(p), add = (txt, det, tab) => a.push({ txt, det, tab });
   if (s) {
-    const x = k => num(s[k]), m = pamOf(s);
-    if (m != null && m < 65) a.push('PAM ' + m);
-    const fc = x('fc'); if (fc != null && (fc > 120 || fc < 50)) a.push('FC ' + fc);
-    const fr = x('fr'); if (fr != null && (fr > 25 || fr < 10)) a.push('FR ' + fr);
-    const sat = x('sat'); if (sat != null && sat < 92) a.push('Sat ' + sat + '%');
-    const t = x('temp'); if (t != null && t >= 38) a.push('Fiebre ' + fmt(t)); if (t != null && t < 36) a.push('Hipotermia');
-    const g = x('hgt'); if (g != null && (g < 70 || g > 180)) a.push('HGT ' + g);
+    const x = k => num(s[k]), m = pamOf(s), w = `Control del ${dm(s.t)} a las ${hm(s.t)}.`;
+    if (m != null && m < 65) add('PAM ' + m, `PAM ${m} mmHg (PA ${s.pas}/${s.pad}). Meta ≥65. ${w}`, 'sv');
+    const fc = x('fc'); if (fc != null && (fc > 120 || fc < 50)) add('FC ' + fc, `FC ${fc} lpm (rango de alerta: <50 o >120). ${w}`, 'sv');
+    const fr = x('fr'); if (fr != null && (fr > 25 || fr < 10)) add('FR ' + fr, `FR ${fr} rpm (rango de alerta: <10 o >25). ${w}`, 'sv');
+    const sat = x('sat'); if (sat != null && sat < 92) add('Sat ' + sat + '%', `Saturación ${sat}%${s.o2 ? ' con ' + s.o2 : ''} (alerta bajo 92%). ${w}`, 'sv');
+    const t = x('temp'); if (t != null && t >= 38) add('Fiebre ' + fmt(t), `Temperatura ${fmt(t)} °C (fiebre ≥38). ${w}`, 'sv'); if (t != null && t < 36) add('Hipotermia', `Temperatura ${fmt(t)} °C (hipotermia <36). ${w}`, 'sv');
+    const g = x('hgt'); if (g != null && (g < 70 || g > 180)) add('HGT ' + g, `HGT ${g} mg/dL (meta en paciente crítico 140–180; alerta <70 o >180). ${w}`, 'sv');
   }
-  const l = lastLab(p, 'lact'); if (l && l.v > 2) a.push('Lactato ' + fmt(l.v));
-  const k = lastLab(p, 'k'); if (k && (k.v < 3.5 || k.v > 5.5)) a.push('K ' + fmt(k.v));
-  const na = lastLab(p, 'na'); if (na && (na.v < 130 || na.v > 150)) a.push('Na ' + na.v);
-  if (p.sed.cam === 'Positivo') a.push('Delirium');
-  const b = p.bh[0]; if (b) { const d = diuKg(b, p); if (d != null && d < 0.5) a.push('Oliguria'); }
+  const lw = l => `Examen del ${dm(l.f)}${l.h ? ' a las ' + l.h : ''}.`;
+  const l = lastLab(p, 'lact'); if (l && l.v > 2) add('Lactato ' + fmt(l.v), `Lactato ${fmt(l.v)} mmol/L (normal ≤2). ${lw(l)}`, 'lab');
+  const k = lastLab(p, 'k'); if (k && (k.v < 3.5 || k.v > 5.5)) add('K ' + fmt(k.v), `Potasio ${fmt(k.v)} mEq/L (alerta <3,5 o >5,5). ${lw(k)}`, 'lab');
+  const na = lastLab(p, 'na'); if (na && (na.v < 130 || na.v > 150)) add('Na ' + na.v, `Sodio ${na.v} mEq/L (alerta <130 o >150). ${lw(na)}`, 'lab');
+  xLabs().forEach(x => { const v = lastLab(p, x.k); if (v && x.bad && x.bad(v.v)) add(`${x.l} ${fmt(v.v, 2)}`, `${x.l} ${fmt(v.v, 2)}${x.u ? ' ' + x.u : ''} (rango ${x.lo || '…'}–${x.hi || '…'}). ${lw(v)}`, 'lab'); });
+  if (p.sed.cam === 'Positivo') add('Delirium', 'CAM-ICU positivo registrado en Hemodinamia y VM.', 'hemo');
+  const b = p.bh[0]; if (b) { const d = diuKg(b, p); if (d != null && d < 0.5) add('Oliguria', `Diuresis ${fmt(d, 2)} mL/kg/h en el balance del ${dm(b.fecha)} (oliguria <0,5).`, 'bh'); }
   return a;
 }
+const alerts = p => alertsInfo(p).map(x => x.txt);
 
 function sofa(p) {
   const parts = [], add = (n, s, t) => parts.push({ n, s, t });
@@ -141,22 +144,44 @@ const LABS = [
   { k: 'crea', l: 'Crea', bad: v => v > 1.2 }, { k: 'bun', l: 'BUN', bad: v => v > 20 }, { k: 'na', l: 'Na', bad: v => v < 135 || v > 145 }, { k: 'k', l: 'K', bad: v => v < 3.5 || v > 5 }, { k: 'cl', l: 'Cl', bad: v => v < 98 || v > 107 },
   { k: 'pcr', l: 'PCR' }, { k: 'pct', l: 'PCT', bad: v => v > 0.5 }, { k: 'lact', l: 'Lactato', bad: v => v > 2 }, { k: 'bili', l: 'BT', bad: v => v > 1.2 },
   { k: 'ph', l: 'pH', bad: v => v < 7.35 || v > 7.45 }, { k: 'pco2', l: 'PaCO₂', bad: v => v < 35 || v > 45 }, { k: 'pao2', l: 'PaO₂', bad: v => v < 80 }, { k: 'hco3', l: 'HCO₃', bad: v => v < 22 || v > 26 }, { k: 'inr', l: 'INR', bad: v => v > 1.5 }];
+const xLabs = () => (DB.cfg.xlabs || []).map(x => ({ k: x.k, l: x.l, u: x.u || '', lo: x.lo, hi: x.hi, custom: 1,
+  bad: (num(x.lo) != null || num(x.hi) != null) ? v => (num(x.lo) != null && v < num(x.lo)) || (num(x.hi) != null && v > num(x.hi)) : null }));
+const allLabs = () => LABS.concat(xLabs());
+const xVisible = p => xLabs().filter(x => (p.xshow || []).includes(x.k) || DB.pts.some(q => !q.deleted && (q.labs || []).some(r => num(r[x.k]) != null)));
 const LIST = {
   sv: { add: () => ({ t: nowLocal() }), cols: [{ k: 't', l: 'Fecha y hora', type: 'datetime-local' }, { k: 'pas', l: 'PAS', n: 1, bad: v => v < 90 || v > 180 }, { k: 'pad', l: 'PAD', n: 1 },
     { l: 'PAM', calc: r => pamOf(r) ?? '—', cls: r => { const m = pamOf(r); return m != null && m < 65 ? 'r' : ''; } },
     { k: 'fc', l: 'FC', n: 1, bad: v => v < 50 || v > 120 }, { k: 'fr', l: 'FR', n: 1, bad: v => v < 10 || v > 25 }, { k: 'temp', l: 'T°', n: 1, bad: v => v < 36 || v >= 38 },
-    { k: 'sat', l: 'Sat %', n: 1, bad: v => v < 92 }, { k: 'hgt', l: 'HGT', n: 1, bad: v => v < 70 || v > 180 }] },
+    { k: 'sat', l: 'Sat %', n: 1, bad: v => v < 92 }, { k: 'o2', l: 'O2' }, { k: 'hgt', l: 'HGT', n: 1, bad: v => v < 70 || v > 180 }] },
   dva: { add: () => ({ droga: 'Noradrenalina', mg: '4', ml: '250', vel: '' }), cols: [{ k: 'droga', l: 'Droga', type: 'select', opts: DRUGS }, { k: 'mg', l: 'mg (U)', n: 1 }, { k: 'ml', l: 'en mL', n: 1 }, { k: 'vel', l: 'mL/h', n: 1 }, { l: 'Dosis', calc: (r, p) => dvaTxt(r, p) }] },
   inv: { add: () => ({ tipo: 'CVC', sitio: '', fecha: today() }), cols: [{ k: 'tipo', l: 'Dispositivo', type: 'select', opts: ['CVC', 'Línea arterial', 'Catéter HD', 'PICC', 'Vía venosa periférica', 'Sonda Foley', 'SNG / SNY', 'TOT', 'TQT', 'Drenaje', 'Otro'] }, { k: 'sitio', l: 'Sitio / detalle' }, { k: 'fecha', l: 'Instalado', type: 'date' }, { l: 'Día', calc: r => dayN(r.fecha) }] },
   atb: { add: () => ({ nombre: '', dosis: '', inicio: today() }), cols: [{ k: 'nombre', l: 'Antibiótico' }, { k: 'dosis', l: 'Dosis' }, { k: 'inicio', l: 'Inicio', type: 'date' }, { l: 'Día', calc: r => dayN(r.inicio) }] },
   cult: { add: () => ({ tipo: 'Hemocultivo', fecha: today(), res: '' }), cols: [{ k: 'tipo', l: 'Muestra', type: 'select', opts: ['Hemocultivo', 'Urocultivo', 'Cultivo aspirado traqueal', 'LBA', 'Punta de catéter', 'Cultivo de herida', 'Líquido pleural', 'LCR', 'Otro'] }, { k: 'fecha', l: 'Tomado', type: 'date' }, { k: 'res', l: 'Resultado (vacío = pendiente)' }] },
   bh: { add: () => ({ fecha: today(), h: '24', ing: '', egr: '', diu: '' }), cols: [{ k: 'fecha', l: 'Fecha', type: 'date' }, { k: 'h', l: 'Horas', n: 1 }, { k: 'ing', l: 'Ingresos mL', n: 1 }, { k: 'egr', l: 'Egresos totales mL', n: 1 }, { k: 'diu', l: 'Diuresis mL', n: 1 },
     { l: 'Balance', calc: r => sgn(balOf(r)) }, { l: 'mL/kg/h', calc: (r, p) => fmt(diuKg(r, p), 2), cls: (r, p) => { const d = diuKg(r, p); return d != null && d < 0.5 ? 'r' : ''; } }, { l: 'Acumulado', calc: (r, p, i) => sgn(acum(p, i)) }] },
-  labs: { add: () => ({ fecha: today(), hora: nowLocal().slice(11, 16) }), cols: [{ k: 'fecha', l: 'Fecha', type: 'date' }, { k: 'hora', l: 'Hora', type: 'time' }, ...LABS.map(x => ({ k: x.k, l: x.l, n: 1, bad: x.bad, trend: 1 }))] },
+  labs: { add: () => ({ fecha: today(), hora: nowLocal().slice(11, 16) }), cols: p => [{ k: 'fecha', l: 'Fecha', type: 'date' }, { k: 'hora', l: 'Hora', type: 'time' }, ...LABS.map(x => ({ k: x.k, l: x.l, n: 1, bad: x.bad, trend: 1 })), ...xVisible(p).map(x => ({ k: x.k, l: x.l + (x.u ? ` (${x.u})` : ''), n: 1, bad: x.bad, trend: 1 }))] },
   ic: { add: () => ({ esp: '', fecha: today(), estado: 'Solicitada', nota: '' }), cols: [{ k: 'esp', l: 'Especialidad' }, { k: 'fecha', l: 'Solicitada', type: 'date' }, { k: 'estado', l: 'Estado', type: 'select', opts: ['Solicitada', 'Evaluado', 'Respondida'] }, { k: 'nota', l: 'Indicaciones' }] }
 };
 const RASS = [[4, 'Combativo', 'Violento, peligro inmediato para el personal'], [3, 'Muy agitado', 'Se retira tubos o catéteres; agresivo'], [2, 'Agitado', 'Movimientos frecuentes sin propósito; lucha con el ventilador'], [1, 'Inquieto', 'Ansioso, movimientos no agresivos'], [0, 'Alerta y tranquilo', ''], [-1, 'Somnoliento', 'Despierta a la voz y mantiene contacto visual >10 s'], [-2, 'Sedación leve', 'Despierta a la voz, contacto visual <10 s'], [-3, 'Sedación moderada', 'Se mueve o abre los ojos a la voz, sin contacto visual'], [-4, 'Sedación profunda', 'Sin respuesta a la voz; se mueve al estímulo físico'], [-5, 'No despertable', 'Sin respuesta a la voz ni al estímulo físico']];
 const ALTA_SUG = ['Sin drogas vasoactivas ≥24 h', 'Respiración espontánea estable / extubado', 'Retiro de invasivos innecesarios', 'Tolera alimentación oral o enteral', 'Sin arritmias ni sangrado activo', 'Cama en sala o intermedio disponible', 'Epicrisis e indicaciones de traslado'];
+
+/* ============ checklist FAST HUGS BID ============ */
+const CK = [['ali', 'Alimentación', 'Vía y tolerancia'], ['anal', 'Analgesia', 'Dolor controlado'], ['sed', 'Sedación', 'RASS en meta, interrupción diaria'], ['tvp', 'Profilaxis TVP', 'Indicada o contraindicada'], ['ue', 'Úlcera por estrés', 'Indicada si corresponde'],
+  ['cab', 'Cabecera 30°', 'Si está en VMI'], ['glic', 'Glicemia', 'En rango 140–180'], ['dep', 'Deposiciones', 'Tránsito intestinal'], ['disp', 'Dispositivos', '¿Siguen siendo necesarios?'], ['atb', 'Antibióticos', '¿Desescalar o suspender?']];
+const ckToday = p => p.ev.fecha === today() ? p.ev.ck || {} : {};
+const ckVal = (p, k) => ckToday(p)[k] || (k === 'cab' && p.vm.soporte !== 'VMI' ? 'na' : '');
+function ckHint(p, k) {
+  if (k === 'sed') return p.sed.rass !== '' ? { t: `RASS registrado: ${p.sed.rass}${p.sed.sedo ? ' · ' + p.sed.sedo : ''}` } : null;
+  if (k === 'tvp') return { t: tv(p.ev.tvp) ? 'En el plan: ' + tv(p.ev.tvp) : 'No está registrada en Planes → Hematológico' };
+  if (k === 'ue') return { t: tv(p.ev.ue) ? 'En el plan: ' + tv(p.ev.ue) : 'No está registrada en Planes → Hematológico' };
+  if (k === 'cab') return p.vm.soporte !== 'VMI' ? { t: 'No está en VMI: no aplica' } : null;
+  if (k === 'glic') { for (const r of p.sv) { const g = num(r.hgt); if (g != null) return g > 180 || g < 70 ? { w: 1, t: `Último HGT ${g} (${dm(r.t)} ${hm(r.t)})` } : { t: `Último HGT ${g}` }; } return null; }
+  if (k === 'disp') { const w = p.inv.filter(r => { const d = dayNum(r.fecha); return d != null && ((['CVC', 'Línea arterial', 'Catéter HD', 'PICC'].includes(r.tipo) && d >= 7) || (r.tipo === 'Sonda Foley' && d >= 5)); }).map(r => `${r.tipo} día ${dayNum(r.fecha)}`); return w.length ? { w: 1, t: w.join(' · ') } : null; }
+  if (k === 'atb') { const w = p.atb.filter(r => (dayNum(r.inicio) || 0) >= 7).map(r => `${tv(r.nombre) || 'ATB'} día ${dayNum(r.inicio)}`).concat(p.cult.filter(r => tv(r.res) && r.resAt && dayNum(r.resAt) <= 2).map(r => `${r.tipo}: resultado nuevo`)); return w.length ? { w: 1, t: w.join(' · ') } : null; }
+  return null;
+}
+const ckDone = p => CK.filter(([k]) => ['ok', 'na'].includes(ckVal(p, k))).length;
+const ckNo = p => CK.filter(([k]) => ckVal(p, k) === 'no').map(([, l]) => l);
 
 /* ============ evolución ============ */
 const ANT = [['med', 'Médicos'], ['farm', 'Fármacos'], ['qx', 'Quirúrgicos'], ['hosp', 'Hospitalizaciones'], ['alergias', 'Alergias'], ['hab', 'Hábitos'], ['inm', 'Inmunizaciones'], ['func', 'Funcional'], ['soc', 'Social']];
@@ -231,7 +256,7 @@ function evolucion(p) {
   sec('TRATAMIENTO ACTUAL:', T);
   const E = [], s = lastSV(p);
   if (s) { const ox = p.vm.soporte && p.vm.soporte !== 'Aire ambiental' ? ` (${p.vm.soporte}${p.vm.fio2 ? ' FiO2 ' + p.vm.fio2 + '%' : ''})` : '';
-    E.push(`Signos vitales (${dm(s.t)} ${hm(s.t)}): ` + [s.pas && `PA ${s.pas}/${s.pad || '?'} (PAM ${pamOf(s) ?? '?'})`, s.fc && 'FC ' + s.fc, s.fr && 'FR ' + s.fr, s.sat && 'SAT. O2 ' + s.sat + '%' + ox, s.temp && 'T° ' + dec(s.temp), s.hgt && 'HGT ' + s.hgt].filter(Boolean).join('   ')); }
+    E.push(`Signos vitales (${dm(s.t)} ${hm(s.t)}): ` + [s.pas && `PA ${s.pas}/${s.pad || '?'} (PAM ${pamOf(s) ?? '?'})`, s.fc && 'FC ' + s.fc, s.fr && 'FR ' + s.fr, s.sat && 'SAT. O2 ' + s.sat + '%' + (s.o2 ? ` (${s.o2})` : ox), s.temp && 'T° ' + dec(s.temp), s.hgt && 'HGT ' + s.hgt].filter(Boolean).join('   ')); }
   else E.push('Signos vitales: —');
   const b = p.bh[0]; if (b) { const d = diuKg(b, p); E.push(`Balance ${dm(b.fecha)}: ${sgn(balOf(b))} mL (acumulado ${sgn(acum(p, 0))})${b.diu ? ` | Diuresis: ${b.diu} mL${d != null ? ` (${fmt(d, 2)} mL/kg/h)` : ''}` : ''}`); }
   EF.forEach(([k, l]) => { const t = tv(p.ev.ef[k]); if (t) E.push(`${l}: ${t}`); });
@@ -240,8 +265,8 @@ function evolucion(p) {
   const l0 = p.labs[0];
   if (l0) {
     const prev = k => { for (let j = 1; j < p.labs.length; j++) if (num(p.labs[j][k]) != null) return p.labs[j][k]; return null; };
-    const lab = k => { const x = LABS.find(y => y.k === k), pv = prev(k); return `${x.l.replace(' ×10³', '')} ${dec(l0[k])}${pv != null ? ' ← ' + dec(pv) : ''}`; };
-    sec(`LABORATORIO ${dm(l0.fecha)}${l0.hora ? ' ' + l0.hora : ''} (ACTUAL ← PREVIO):`, LABG.map(([g, ks]) => { const h = ks.filter(k => num(l0[k]) != null); return h.length ? `${g}: ${h.map(lab).join('   ')}` : null; }).filter(Boolean));
+    const lab = k => { const x = allLabs().find(y => y.k === k), pv = prev(k); return `${x.l.replace(' ×10³', '')} ${dec(l0[k])}${x.u ? ' ' + x.u : ''}${pv != null ? ' ← ' + dec(pv) : ''}`; };
+    sec(`LABORATORIO ${dm(l0.fecha)}${l0.hora ? ' ' + l0.hora : ''} (ACTUAL ← PREVIO):`, LABG.concat([['Otros', xLabs().map(x => x.k)]]).map(([g, ks]) => { const h = ks.filter(k => num(l0[k]) != null); return h.length ? `${g}: ${h.map(lab).join('   ')}` : null; }).filter(Boolean));
   }
   if (p.cult.length) sec('CULTIVOS:', p.cult.map(r => `${r.tipo} (${dm(r.fecha)}): ${tv(r.res) || 'pendiente'}`));
   const P = [];
@@ -273,9 +298,10 @@ function renderList() {
   const ps = live().sort(byCama).filter(p => !q || [p.cama, p.ini, p.dx].join(' ').toLowerCase().includes(q));
   $('list').innerHTML = ps.map(p => {
     const a = alerts(p), pend = p.pend.filter(x => !x.done).length;
+    const cd = ckDone(p);
     return `<button class="pt${p.id === cur ? ' on' : ''}${a.length ? ' al' : ''}" data-pt="${esc(p.id)}"><span class="ph"><b>Cama ${esc(p.cama || '?')}</b><span>${esc([p.ini, p.edad && p.edad + ' a', p.ingreso && dayN(p.ingreso)].filter(Boolean).join(' · '))}</span></span>
     <span class="pdx">${esc((p.dx || 'Sin diagnóstico').split('\n')[0])}</span>
-    <span class="tags">${p.demo ? '<i>Ejemplo</i>' : ''}${p.grav ? `<i class="${p.grav === 'inestable' ? 'r' : p.grav === 'vigilar' ? 'w' : ''}">${GRAV[p.grav]}</i>` : ''}${a.length ? `<i class="r">${a.length} alerta${a.length > 1 ? 's' : ''}</i>` : ''}${dvaOn(p) ? '<i class="r">DVA</i>' : ''}${SUP.includes(p.vm.soporte) ? `<i>${esc(p.vm.soporte)}</i>` : ''}${pend ? `<i class="w">${pend} pend.</i>` : ''}</span></button>`;
+    <span class="tags">${p.demo ? `<i role="button" tabindex="0" data-tag="demo" data-tp="${esc(p.id)}">Ejemplo</i>` : ''}${p.grav ? `<i role="button" tabindex="0" data-tag="grav" data-tp="${esc(p.id)}" class="${p.grav === 'inestable' ? 'r' : p.grav === 'vigilar' ? 'w' : ''}">${GRAV[p.grav]}</i>` : ''}${a.length ? `<i role="button" tabindex="0" data-tag="al" data-tp="${esc(p.id)}" class="r">${a.length} alerta${a.length > 1 ? 's' : ''}</i>` : ''}${dvaOn(p) ? `<i role="button" tabindex="0" data-tag="dva" data-tp="${esc(p.id)}" class="r">DVA</i>` : ''}${SUP.includes(p.vm.soporte) ? `<i role="button" tabindex="0" data-tag="vm" data-tp="${esc(p.id)}">${esc(p.vm.soporte)}</i>` : ''}${pend ? `<i role="button" tabindex="0" data-tag="pend" data-tp="${esc(p.id)}" class="w">${pend} pend.</i>` : ''}${cd < 10 ? `<i role="button" tabindex="0" data-tag="ck" data-tp="${esc(p.id)}" class="w">Checklist ${cd}/10</i>` : ''}</span></button>`;
   }).join('') || `<p class="muted">${q ? 'Sin resultados.' : 'Sin pacientes. Toca + Paciente.'}</p>`;
   $('nPt').textContent = live().length + (live().length === 1 ? ' paciente' : ' pacientes');
 }
@@ -289,7 +315,7 @@ function renderDetail() {
   el.innerHTML = `<div class="dh"><button class="back" data-act="back">‹ Pacientes</button>
   <h2>Cama ${esc(p.cama || '?')} <small>${esc(p.ini)}${p.edad ? ' · ' + esc(p.edad) + ' años' : ''}${p.peso ? ' · ' + esc(p.peso) + ' kg' : ''}${p.ingreso ? ' · UTI ' + dayN(p.ingreso) : ''}</small></h2>
   ${p.demo ? '<p class="warn">Paciente de ejemplo para que veas cómo funciona. Elimínalo desde Resumen cuando quieras.</p>' : ''}
-  ${a.length ? `<div class="badges">${a.map(x => `<span class="bd">${esc(x)}</span>`).join('')}</div>` : ''}</div>
+  ${a.length ? `<div class="badges">${a.map((x, i) => `<button class="bd" data-alrt="${i}">${esc(x)}</button>`).join('')}</div>` : ''}</div>
   <nav class="tabs scroll">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</nav>
   <div>${T[tab](p)}</div>`;
 }
@@ -303,10 +329,10 @@ const ftpIn = (p, path, l) => `<label>${l}<input data-path="${path}" value="${es
 const oin = (p, o, k, l, x = {}) => `<label>${l}<input data-o="${o}" data-k="${k}" value="${esc(p[o][k])}"${x.n ? ' inputmode="decimal"' : ''} placeholder="${esc(x.ph || '')}"></label>`;
 
 function table(p, key) {
-  const C = LIST[key], rows = p[key];
+  const C = LIST[key], rows = p[key], cols = typeof C.cols === 'function' ? C.cols(p) : C.cols;
   if (!rows.length) return '<p class="muted">Sin registros.</p>';
-  return `<div class="scroll"><table class="et"><thead><tr><th></th>${C.cols.map(c => `<th>${c.l}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) =>
-    `<tr><td><button class="x" data-del="${key}" data-i="${i}" aria-label="Eliminar fila">✕</button></td>${C.cols.map(c => `<td>${cell(p, key, c, r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="et"><thead><tr><th></th>${cols.map(c => `<th>${c.l}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) =>
+    `<tr><td><button class="x" data-del="${key}" data-i="${i}" aria-label="Eliminar fila">✕</button></td>${cols.map(c => `<td>${cell(p, key, c, r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function cell(p, key, c, r, i) {
   if (c.calc) return `<span class="calc ${c.cls ? c.cls(r, p, i) : ''}">${esc(c.calc(r, p, i))}</span>`;
@@ -337,7 +363,10 @@ function spark(p) {
 const T = {
   evo: p => {
     const w = p.ev.fecha && p.ev.fecha !== today();
-    return `<section class="card"><div class="sh"><h3>Evolución del día <small>${p.ev.fecha ? 'del ' + dm(p.ev.fecha) : ''}</small></h3><div class="row" style="margin:0"><button data-act="newday">Nuevo día</button><button class="p" data-act="evo">Generar evolución</button></div></div>
+    return `<section class="card"><h3>Checklist diario <small>FAST HUGS BID · ${ckDone(p)}/10${w ? ' · toca "Nuevo día" para el de hoy' : ''}</small></h3><div class="ckl">${CK.map(([k, l, sub]) => { const v = ckVal(p, k), h = ckHint(p, k);
+      return `<div class="ckr"><div><b>${l}</b><span>${sub}</span>${h ? `<em class="${h.w ? 'w' : ''}">${h.w ? '⚠ ' : ''}${esc(h.t)}</em>` : ''}</div><div class="ckb">${[['ok', '✓'], ['no', '✗'], ['na', 'N/A']].map(([x, t]) => `<button type="button" data-ck="${k}" data-v="${x}" class="${x}" aria-pressed="${v === x}"${w ? ' disabled' : ''}>${t}</button>`).join('')}</div></div>`; }).join('')}</div>
+    <p class="muted">Los avisos ⚠ son recordatorios para que lo pienses, no reglas clínicas.</p></section>
+    <section class="card"><div class="sh"><h3>Evolución del día <small>${p.ev.fecha ? 'del ' + dm(p.ev.fecha) : ''}</small></h3><div class="row" style="margin:0"><button data-act="newday">Nuevo día</button><button class="p" data-act="evo">Generar evolución</button></div></div>
     ${w ? `<p class="warn">La evolución de 24 h y el examen físico son del ${dm(p.ev.fecha)}. Si ya examinaste hoy, toca <b>Nuevo día</b>: borra esos campos y mantiene los planes.</p>` : ''}
     <div class="f">${fta(p, 'sint', 'Síntesis (una línea)', { rows: 2, ph: 'Paciente de __ años, cursando ___, día __ UTI…' })}${ftp(p, 'ev.h24', 'Evolución últimas 24 h', { rows: 3, ph: 'Subjetivo, eventos de la noche…' })}</div>
     <p class="muted">Signos vitales, balance, tratamiento, dispositivos, laboratorio, cultivos y pendientes se toman solos de las otras pestañas.</p></section>
@@ -357,7 +386,7 @@ const T = {
     <p class="muted">Se calcula con el último dato de cada pestaña (SOFA clásico, Vincent 1996). Si faltan componentes, el total subestima la disfunción.</p></section>
     <div class="row"><button class="danger" data-act="delpt">Eliminar paciente (alta o traslado)</button></div>`;
   },
-  sv: p => `<section class="card"><div class="sh"><h3>Controles</h3><button class="p" data-add="sv">+ Control</button></div>${spark(p)}${table(p, 'sv')}
+  sv: p => qiCard('sv') + `<section class="card"><div class="sh"><h3>Controles</h3><button class="p" data-add="sv">+ Control</button></div>${spark(p)}${table(p, 'sv')}
     <p class="muted">En rojo: PAS &lt;90 o &gt;180, PAM &lt;65, FC &lt;50 o &gt;120, FR &lt;10 o &gt;25, T° &lt;36 o ≥38, Sat &lt;92%, HGT &lt;70 o &gt;180 (meta 140–180 en paciente crítico).</p></section>`,
   hemo: p => {
     const pf = pafi(p), w = pbw(p), vt = num(p.vm.vt);
@@ -374,7 +403,7 @@ const T = {
     ${b ? `<div class="f" style="margin-bottom:12px"><div class="out"><small>Último balance</small><b>${sgn(balOf(b))} mL</b><span>${dm(b.fecha)}</span></div><div class="out"><small>Acumulado</small><b>${sgn(acum(p, 0))} mL</b><span>${p.bh.length} registro(s)</span></div><div class="out"><small>Diuresis</small><b class="${diuKg(b, p) != null && diuKg(b, p) < 0.5 ? 'r' : ''}">${fmt(diuKg(b, p), 2)}</b><span>mL/kg/h ${p.peso ? '' : '(falta peso)'}</span></div></div>` : ''}
     ${table(p, 'bh')}<p class="muted">Egresos totales incluyen diuresis, drenajes, deposiciones y pérdidas insensibles si las estimas. Oliguria: &lt;0,5 mL/kg/h.</p></section>`;
   },
-  lab: p => `<section class="card"><div class="sh"><h3>Laboratorio</h3><button class="p" data-add="labs">+ Exámenes</button></div>${table(p, 'labs')}
+  lab: p => qiCard('lab') + `<section class="card"><div class="sh"><h3>Laboratorio</h3><div class="row" style="margin:0"><button data-act="newlab">+ Nuevo examen</button><button class="p" data-add="labs">+ Exámenes</button></div></div>${table(p, 'labs')}
     <p class="muted">Desliza la tabla hacia el lado. ↑ ↓ comparan con el examen anterior. Unidades: Crea, BUN y BT en mg/dL; lactato en mmol/L; plaquetas ×10³/µL. Los rangos en rojo son orientativos.</p></section>`,
   inv: p => `<section class="card"><div class="sh"><h3>Invasivos</h3><button class="p" data-add="inv">+ Dispositivo</button></div>${table(p, 'inv')}</section>
     <section class="card"><div class="sh"><h3>Antibióticos</h3><button class="p" data-add="atb">+ Antibiótico</button></div>${table(p, 'atb')}</section>
@@ -385,7 +414,7 @@ const T = {
 };
 
 /* ============ eventos ============ */
-$('list').addEventListener('click', e => { const b = e.target.closest('[data-pt]'); if (!b) return; cur = b.dataset.pt; view = 'detail'; renderAll(); window.scrollTo(0, 0); });
+$('list').addEventListener('click', e => { const tg = e.target.closest('[data-tag]'); if (tg) { const p = live().find(x => x.id === tg.dataset.tp); if (p) openTag(p, tg.dataset.tag); return; } const b = e.target.closest('[data-pt]'); if (!b) return; cur = b.dataset.pt; view = 'detail'; renderAll(); window.scrollTo(0, 0); });
 $('q').addEventListener('input', renderList);
 $('addPt').addEventListener('click', () => { const p = newPt(); DB.pts.push(p); cur = p.id; tab = 'res'; view = 'detail'; touch(p); renderAll(); setTimeout(() => document.querySelector('[data-f="cama"]')?.focus(), 50); });
 const D = $('detail');
@@ -394,7 +423,7 @@ D.addEventListener('change', e => {
   if (d.path) { setPath(p, d.path, t.value.trim()); if (d.path.startsWith('ev.') && !p.ev.fecha) p.ev.fecha = today(); touch(p); renderList(); return; }
   if (d.f) p[d.f] = t.value.trim();
   else if (d.o) p[d.o][d.k] = t.value.trim();
-  else if (d.l) { const r = p[d.l][+d.i]; if (r) r[d.k] = t.value.trim(); }
+  else if (d.l) { const r = p[d.l][+d.i]; if (r) { r[d.k] = t.value.trim(); if (d.l === 'cult' && d.k === 'res') r.resAt = r.res ? today() : ''; } }
   else if (d.chk) { const r = p[d.chk][+d.i]; if (r) r.done = t.checked; }
   else return;
   touch(p); renderAll();
@@ -406,6 +435,10 @@ D.addEventListener('click', e => {
   if (d.del) { e.preventDefault(); const k = d.del, i = +d.i, go = () => { p[k].splice(i, 1); touch(p); renderAll(); };
     if (k === 'labs') { const r = p.labs[i]; confirmDlg('¿Eliminar este examen?', `Se borra la fila del ${dm(r?.fecha) || '?'}${r?.hora ? ' ' + r.hora : ''} con todos sus valores.`, go); } else go(); return; }
   if (d.act === 'back') { view = 'list'; renderAll(); return; }
+  if (d.alrt != null) { const x = alertsInfo(p)[+d.alrt]; if (x) openDlg(head(x.txt) + `<p>${esc(x.det)}</p><div class="row" style="justify-content:flex-end"><button data-close>Cerrar</button><button class="p" id="goB">Ir a ${esc(TABS.find(t => t[0] === x.tab)[1])}</button></div>`), $('goB').onclick = () => { closeDlg(); tab = x.tab; renderDetail(); }; return; }
+  if (d.ck) { p.ev.ck = p.ev.ck || {}; if (!p.ev.fecha) p.ev.fecha = today(); p.ev.ck[d.ck] = ckVal(p, d.ck) === d.v ? (d.ck === 'cab' && d.v === 'na' ? 'na' : '') : d.v; touch(p); renderAll(); return; }
+  if (d.act === 'qi') { openQuick(p, d.kind, D.querySelector(`#qi_${d.kind}`)?.value || ''); return; }
+  if (d.act === 'newlab') { openNewLab(p); return; }
   if (d.act === 'evo') { openEvo(p); return; }
   if (d.act === 'case') { openCase(p); return; }
   if (d.norm) { const ta = D.querySelector(`[data-path="ev.ef.${d.norm}"]`), put = () => { setPath(p, 'ev.ef.' + d.norm, normalTxt(d.norm, p)); if (!p.ev.fecha) p.ev.fecha = today(); touch(p); renderDetail(); };
@@ -414,12 +447,118 @@ D.addEventListener('click', e => {
     const put = () => { paths.forEach(([path, nk]) => { const t = normalPl(nk, p); if (t) setPath(p, path, t); }); if (!p.ev.fecha) p.ev.fecha = today(); touch(p); renderDetail(); };
     const has = paths.some(([path]) => tv(D.querySelector(`[data-path="${path}"]`)?.value || getPath(p, path)));
     if (has) confirmDlg('¿Reemplazar el texto?', 'Este sistema ya tiene evaluación o plan escritos. Se reemplazarán por tu texto normal.', put, 'Reemplazar', false); else put(); return; }
-  if (d.act === 'newday') { confirmDlg('¿Empezar la evolución de hoy?', 'Se borran la evolución de 24 h y el examen físico. Se mantienen la síntesis, los planes y todo lo demás.', () => { p.ev.h24 = ''; p.ev.ef = {}; p.ev.fecha = today(); touch(p); renderAll(); }, 'Empezar día', false); return; }
+  if (d.act === 'newday') { confirmDlg('¿Empezar la evolución de hoy?', 'Se borran la evolución de 24 h, el examen físico y el checklist. Se mantienen la síntesis, los planes y todo lo demás.', () => { p.ev.h24 = ''; p.ev.ef = {}; p.ev.ck = {}; p.ev.fecha = today(); touch(p); renderAll(); }, 'Empezar día', false); return; }
   if (d.act === 'sug') { const have = new Set(p.alta.map(x => x.txt)); ALTA_SUG.forEach(t => have.has(t) || p.alta.push({ txt: t, done: false })); touch(p); renderAll(); return; }
   if (d.act === 'delpt') confirmDlg(`¿Eliminar la cama ${p.cama || '?'}?`, 'Se borrarán todos sus datos en este dispositivo y en Drive. No se puede deshacer.', () => {
     const i = DB.pts.indexOf(p); DB.pts[i] = { id: p.id, deleted: true, upd: Date.now() }; DB.sync.dirty = true; cur = null; view = 'list'; persist(); scheduleSync(); setStatus(); renderAll(); });
 });
 D.addEventListener('submit', e => { e.preventDefault(); const f = e.target, k = f.dataset.addc, p = curPt(); if (!k || !p) return; const v = f.querySelector('input').value.trim(); if (!v) return; p[k].push({ txt: v, done: false }); touch(p); renderAll(); document.querySelector(`[data-addc="${k}"] input`)?.focus(); });
+
+/* ============ ingreso rápido ============ */
+const qiCard = kind => `<section class="card"><h3>Ingreso rápido <small>dicta con el 🎤 del teclado, escribe o pega</small></h3>
+  <textarea id="qi_${kind}" rows="2" placeholder="${kind === 'sv' ? 'Ej: PA 110/70, FC 92, FR 18, sat 94 con 2 litros, T 37,8, HGT 145, controles de las 8' : 'Ej: potasio 3,4, sodio 138, creatinina 1,2, PCR 85, plaquetas 180 mil, gases de las 6'}" autocapitalize="off" spellcheck="false"></textarea>
+  <div class="row"><button class="p" data-act="qi" data-kind="${kind}">Revisar</button></div></section>`;
+const deacc = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const SVQ = [['pas', 'PAS', 40, 300], ['pad', 'PAD', 20, 200], ['fc', 'FC', 20, 250], ['fr', 'FR', 4, 70], ['sat', 'Sat %', 40, 100], ['o2', 'O2'], ['temp', 'T°', 30, 43], ['hgt', 'HGT', 10, 1000]];
+const LABQ = { hb: [['hemoglobina', 'hgb', 'hb'], 2, 25], gb: [['globulos blancos', 'leucocitos', 'leucos', 'blancos', 'wbc', 'gb'], 0, 300, 1], plq: [['plaquetas', 'plaq', 'plq'], 1, 2000, 1], crea: [['creatinina', 'crea'], 0.1, 25], bun: [['nitrogeno ureico', 'bun'], 1, 300],
+  na: [['sodio', 'na'], 100, 190], k: [['potasio', 'k'], 1, 10], cl: [['cloro', 'cl'], 60, 150], pcr: [['proteina c reactiva', 'pcr'], 0, 700], pct: [['procalcitonina', 'pct'], 0, 500], lact: [['acido lactico', 'lactato'], 0, 30],
+  bili: [['bilirrubina total', 'bilirrubina', 'bt'], 0, 50], ph: [['ph'], 6.5, 8], pco2: [['paco2', 'pco2', 'pco 2'], 5, 200], pao2: [['pao2', 'po2', 'pao 2'], 20, 700], hco3: [['bicarbonato', 'hco3'], 2, 60], inr: [['inr'], 0.5, 15] };
+function qiNorm(t) { return ' ' + deacc(t).replace(/(\d)\s*(?:coma|punto)\s*(\d)/g, '$1,$2').replace(/[\n\t;]/g, ' ').replace(/\s+/g, ' ') + ' '; }
+function qiTime(t) {
+  const m = t.match(/(?:de las|a las|controles? de las|gases de las|examenes de las|hora)\s*(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?/); if (!m) return null;
+  const h = +m[1], mi = +(m[2] || 0); if (h > 23 || mi > 59) return null;
+  const d = new Date(); d.setHours(h, mi, 0, 0); if (d - new Date() > 10 * 60000) d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(h)}:${p2(mi)}`;
+}
+const NUM = '(-?\\d+(?:[.,]\\d+)?)';
+function qiParse(kind, raw) {
+  let t = qiNorm(raw); const out = [], used = [];
+  const take = (re, fn) => { t = t.replace(re, (...m) => { const r = fn(m); if (r !== false) { used.push(m[0]); return ' '; } return m[0]; }); };
+  const when = qiTime(t); if (when) take(/(?:de las|a las|controles? de las|gases de las|examenes de las|hora)\s*\d{1,2}(?:\s*[:.h]\s*\d{2})?/, () => true);
+  if (kind === 'sv') {
+    const val = {};
+    take(new RegExp(`(?:^|[^a-z])(?:pa|presion(?: arterial)?)\\s*(?:de\\s*)?(\\d{2,3})\\s*(?:/|sobre|con)\\s*(\\d{2,3})`), m => { val.pas = m[1]; val.pad = m[2]; });
+    take(new RegExp(`(?:^|[^a-z])(?:fr|frecuencia respiratoria|respiratoria)\\s*(?:de\\s*)?(\\d{1,2})`), m => { val.fr = m[1]; });
+    take(new RegExp(`(?:^|[^a-z])(?:fc|frecuencia cardiaca|frecuencia|pulso)\\s*(?:de\\s*)?(\\d{2,3})`), m => { val.fc = m[1]; });
+    take(new RegExp(`(?:^|[^a-z])(?:sat(?:uracion|urando)?|spo2|so2)\\s*(?:de\\s*)?(\\d{2,3})\\s*%?(?:\\s*(?:con|a)\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:l\\b|lt|lts|litros?|lpm)|\\s*(?:con\\s*)?(?:fio2\\s*(?:de\\s*)?(\\d{2,3})\\s*%?)|\\s*(ambiental|aa\\b|aire ambiente))?`), m => { val.sat = m[1]; val.o2 = m[2] ? m[2].replace('.', ',') + ' L' : m[3] ? 'FiO2 ' + m[3] + '%' : m[4] ? 'ambiental' : ''; });
+    take(new RegExp(`(?:^|[^a-z])(?:temperatura|temp|t)\\s*°?\\s*(?:de\\s*)?(\\d{2}(?:[.,]\\d)?)`), m => { val.temp = m[1].replace('.', ','); });
+    take(new RegExp(`(?:^|[^a-z])(?:hgt|hemoglucotest|glicemia capilar|glicemia|glucosa)\\s*(?:de\\s*)?(\\d{2,3})`), m => { val.hgt = m[1]; });
+    SVQ.forEach(([k, l, lo, hi]) => { if (val[k] != null && val[k] !== '') out.push({ k, l, v: String(val[k]), lo, hi }); });
+  } else {
+    const defs = Object.entries(LABQ).map(([k, [al, lo, hi, thou]]) => ({ k, al, lo, hi, thou, l: LABS.find(x => x.k === k).l }))
+      .concat(xLabs().map(x => ({ k: x.k, al: [deacc(x.l)], l: x.l + (x.u ? ` (${x.u})` : '') })));
+    const alias = defs.flatMap(d => d.al.map(a => [a, d])).sort((a, b) => b[0].length - a[0].length);
+    const seen = new Set();
+    alias.forEach(([a, d]) => take(new RegExp(`(^|[^a-z0-9])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*')}\\s*(?:de|:|=|es|en)?\\s*${NUM}(\\s*mil\\b)?`), m => {
+      if (seen.has(d.k)) return false;
+      let v = num(m[2]); if (v == null) return false;
+      if (m[3]) v = v * 1000; if (d.thou && v >= 1000) v = v / 1000;
+      seen.add(d.k); out.push({ k: d.k, l: d.l, v: String(Math.round(v * 1000) / 1000).replace('.', ','), lo: d.lo, hi: d.hi });
+    }));
+  }
+  const rest = t.replace(/\s+/g, ' ').trim();
+  return { out, when, rest: /\d/.test(rest) ? rest : '' };
+}
+function openQuick(p, kind, raw) {
+  if (!tv(raw)) { toast('Primero dicta, escribe o pega los valores'); return; }
+  const r = qiParse(kind, raw);
+  const draw = () => {
+    const bad = x => { if (x.lo == null) return false; const v = num(x.v); return v == null || v < x.lo || v > x.hi; };
+    const lim = kind === 'sv' ? x => LIST.sv.cols.find(c => c.k === x.k)?.bad : x => allLabs().find(c => c.k === x.k)?.bad;
+    const anyBad = r.out.some(bad);
+    openDlg(head(kind === 'sv' ? 'Revisar signos vitales' : 'Revisar laboratorio') + (r.out.length ? `<p class="muted">Esto entendí. Corrige lo que esté mal; nada se guarda hasta que toques Guardar.</p>
+      <div class="f" style="margin-bottom:10px">${kind === 'sv' ? `<label>Fecha y hora<input type="datetime-local" id="qWhen" value="${r.when || nowLocal()}"></label>` : `<label>Fecha<input type="date" id="qD" value="${(r.when || nowLocal()).slice(0, 10)}"></label><label>Hora<input type="time" id="qH" value="${(r.when || nowLocal()).slice(11, 16)}"></label>`}</div>
+      <table class="et qtab"><tbody>${r.out.map((x, i) => { const b = bad(x), lb = lim(x), v = num(x.v), oor = !b && lb && v != null && lb(v);
+        return `<tr><td><b>${esc(x.l)}</b></td><td><input data-qi="${i}" class="${x.k === 'o2' ? '' : 'n'}${b ? ' bad' : ''}" value="${esc(x.v)}"${x.k === 'o2' ? '' : ' inputmode="decimal"'}></td><td class="qst">${b ? '<span class="qb">⚠ valor imposible</span>' : oor ? '<span class="qw">fuera de rango</span>' : '✓'}</td><td><button class="x" data-qx="${i}" aria-label="Quitar">✕</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="warn">No reconocí ningún valor. Revisa que cada valor vaya después de su nombre (por ejemplo "potasio 3,4").</p>') +
+      (r.rest ? `<p class="muted">Sin reconocer: <i>${esc(r.rest)}</i></p>` : '') +
+      `<div class="row" style="justify-content:space-between"><button id="qAgain">Dictar otra vez</button><span class="row" style="margin:0"><button data-close>Cancelar</button><button class="p" id="qSave"${!r.out.length || anyBad ? ' disabled' : ''}>Guardar</button></span></div>`);
+    dlg.onchange = e => { const i = e.target.dataset.qi; if (i == null) return; r.out[+i].v = e.target.value.trim(); draw(); };
+    dlg.querySelectorAll('[data-qx]').forEach(b => b.onclick = () => { r.out.splice(+b.dataset.qx, 1); draw(); });
+    $('qAgain').onclick = () => { closeDlg(); const ta = $('qi_' + kind); if (ta) { ta.value = ''; ta.focus(); } };
+    $('qSave').onclick = () => {
+      const keep = r.out.filter(x => tv(x.v));
+      if (kind === 'sv') { const row = { t: $('qWhen').value || nowLocal() }; keep.forEach(x => row[x.k] = x.v); p.sv.unshift(row); }
+      else { const fecha = $('qD').value || today(), hora = $('qH').value || ''; let row = p.labs.find(x => x.fecha === fecha && (x.hora || '') === hora);
+        if (!row) { row = { fecha, hora }; p.labs.unshift(row); } keep.forEach(x => row[x.k] = x.v); }
+      touch(p); closeDlg(); renderAll(); toast('Guardado'); };
+  };
+  draw();
+}
+
+/* ============ nuevo examen ============ */
+function openNewLab(p) {
+  const xs = DB.cfg.xlabs || [];
+  openDlg(head('Nuevo examen') + `<p class="muted">Queda disponible para todos tus pacientes y se sincroniza con Drive. Su columna aparece cuando algún paciente tiene un valor.</p>
+  <div class="f"><label>Nombre<input id="nlN" placeholder="Ej: Calcio"></label><label>Unidad<input id="nlU" placeholder="Ej: mg/dL"></label><label>Rango normal desde<input id="nlLo" inputmode="decimal" placeholder="Opcional"></label><label>hasta<input id="nlHi" inputmode="decimal" placeholder="Opcional"></label></div>
+  <div class="row" style="justify-content:flex-end"><button class="p" id="nlS">Agregar examen</button></div>
+  ${xs.length ? `<section class="card" style="margin-top:14px"><h3>Tus exámenes agregados</h3><ul class="chk">${xs.map((x, i) => `<li><span style="flex:1">${esc(x.l)}${x.u ? ' (' + esc(x.u) + ')' : ''}${x.lo || x.hi ? ` · rango ${esc(x.lo || '…')}–${esc(x.hi || '…')}` : ''}</span><button class="x" data-nlx="${i}" aria-label="Eliminar examen">✕</button></li>`).join('')}</ul></section>` : ''}`);
+  const save = () => { DB.cfg.xlabsUpd = Date.now(); DB.sync.dirty = true; persist(); scheduleSync(); setStatus(); };
+  $('nlS').onclick = () => {
+    const l = $('nlN').value.trim(); if (!l) { toast('Escribe el nombre del examen'); return; }
+    if (allLabs().some(x => deacc(x.l.replace(' ×10³', '')) === deacc(l)) || Object.values(LABQ).some(q => q[0].includes(deacc(l)))) { toast('Ese examen ya existe'); return; }
+    const x = { k: 'x' + uid(), l, u: $('nlU').value.trim(), lo: $('nlLo').value.trim().replace(',', '.'), hi: $('nlHi').value.trim().replace(',', '.') };
+    DB.cfg.xlabs = [...xs, x]; p.xshow = [...(p.xshow || []), x.k]; save(); touch(p); closeDlg(); renderAll(); toast(`${l} agregado`);
+  };
+  dlg.querySelectorAll('[data-nlx]').forEach(b => b.onclick = () => { const x = xs[+b.dataset.nlx];
+    confirmDlg(`¿Eliminar "${x.l}"?`, 'Deja de aparecer como columna y en las evoluciones. Los valores ya anotados no se borran: si lo vuelves a crear con otro nombre, no se recuperan.', () => { DB.cfg.xlabs = xs.filter(y => y !== x); save(); renderAll(); toast('Examen eliminado'); }); });
+}
+
+/* ============ etiquetas de la lista ============ */
+function openTag(p, tag) {
+  const go = (t, label) => `<button class="p" id="tgGo" data-go="${t}">${label}</button>`;
+  let body = '', btn = '';
+  if (tag === 'demo') { body = '<p>Paciente de demostración para que veas cómo funciona la app. No se sube a Drive.</p>'; btn = '<button class="danger" id="tgDel">Eliminar paciente de ejemplo</button>'; }
+  if (tag === 'grav') { const g = sugGrav(p); body = `<p>Tu clasificación: <b>${GRAV[p.grav || '']}</b>.</p><p>Las reglas sugieren: <b>${GRAV[g.g]}</b> (${esc(g.why)}).</p><p class="muted">La gravedad la decides tú; las reglas solo miran DVA, PAM, soporte ventilatorio y alertas.</p>`; btn = go('res', 'Ir a Resumen'); }
+  if (tag === 'al') { body = `<ul class="tgl">${alertsInfo(p).map(x => `<li><b>${esc(x.txt)}</b><span>${esc(x.det)}</span></li>`).join('')}</ul>`; btn = go(alertsInfo(p)[0]?.tab || 'sv', 'Ir a ' + TABS.find(t => t[0] === (alertsInfo(p)[0]?.tab || 'sv'))[1]); }
+  if (tag === 'dva') { body = `<ul class="tgl">${p.dva.filter(r => num(r.vel) > 0).map(r => `<li><b>${esc(r.droga)}</b><span>${esc(dvaTxt(r, p))} · ${esc(dec(r.vel))} mL/h · dilución ${esc(r.mg)} en ${esc(r.ml)} mL</span></li>`).join('')}</ul>`; btn = go('hemo', 'Ir a Hemodinamia'); }
+  if (tag === 'vm') { const pf = pafi(p); body = `<p><b>${esc(p.vm.soporte)}</b> ${esc([p.vm.modo, p.vm.fio2 && 'FiO2 ' + p.vm.fio2 + '%', p.vm.peep && 'PEEP ' + p.vm.peep, p.vm.vt && 'Vt ' + p.vm.vt + ' mL', pf != null && 'PaFi ' + pf].filter(Boolean).join(' · '))}</p>`; btn = go('hemo', 'Ir a Hemodinamia'); }
+  if (tag === 'pend') { body = `<p class="muted">Márcalos como hechos aquí mismo.</p><ul class="chk">${p.pend.map((x, i) => `<li><input type="checkbox" data-pchk="${i}"${x.done ? ' checked' : ''} aria-label="Hecho"><span class="${x.done ? 'done' : ''}" style="flex:1">${esc(x.txt)}</span></li>`).join('')}</ul>`; btn = go('pend', 'Ir a Pendientes'); }
+  if (tag === 'ck') { const miss = CK.filter(([k]) => !['ok', 'na'].includes(ckVal(p, k))); body = `<p>${ckDone(p)} de 10 revisados hoy.${p.ev.fecha !== today() ? ' El checklist de hoy aún no empieza (toca "Nuevo día" en Evolución).' : ''}</p><ul class="tgl">${miss.map(([k, l]) => { const h = ckHint(p, k); return `<li><b>${ckVal(p, k) === 'no' ? '✗ ' : ''}${l}</b>${h ? `<span>${h.w ? '⚠ ' : ''}${esc(h.t)}</span>` : ''}</li>`; }).join('')}</ul>`; btn = go('evo', 'Ir a Evolución'); }
+  openDlg(head(`Cama ${esc(p.cama || '?')}`) + body + `<div class="row" style="justify-content:flex-end"><button data-close>Cerrar</button>${btn}</div>`);
+  $('tgGo') && ($('tgGo').onclick = () => { const g = $('tgGo').dataset.go; closeDlg(); cur = p.id; tab = g; view = 'detail'; renderAll(); window.scrollTo(0, 0); });
+  $('tgDel') && ($('tgDel').onclick = () => { const i = DB.pts.indexOf(p); DB.pts.splice(i, 1); if (cur === p.id) cur = null; persist(); closeDlg(); renderAll(); });
+  dlg.onchange = e => { const i = e.target.dataset.pchk; if (i == null) return; p.pend[+i].done = e.target.checked; touch(p); renderAll(); openTag(p, 'pend'); };
+}
 
 /* ============ diálogos ============ */
 const ov = $('ov'), dlg = $('dlg');
@@ -459,6 +598,7 @@ function handoffOne(p) {
   if (a.length) L.push('⚠ ' + a.join(', '));
   const pe = p.pend.filter(x => !x.done).map(x => '☐ ' + x.txt).concat(p.ic.filter(x => x.estado !== 'Respondida').map(x => `☐ IC ${x.esp || '?'} (${x.estado.toLowerCase()})`)).concat(p.cult.filter(r => !tv(r.res)).map(r => `☐ ${r.tipo} (${dm(r.fecha)}) pendiente`));
   if (pe.length) L.push('Pendientes:\n' + pe.map(x => '  ' + x).join('\n'));
+  const cn = ckNo(p); if (cn.length) L.push('Checklist pendiente: ' + cn.join(', '));
   if (tv(p.cont)) L.push('Si pasa → hacer:\n' + lines(p.cont).map(x => '  ' + x).join('\n'));
   return L.join('\n');
 }
@@ -510,7 +650,7 @@ function caseText(p) {
   EF.forEach(([k, l]) => { const t = scrub(p.ev.ef[k]); if (t) E.push(`${l}: ${t}`); });
   sec('Examen y monitorización:', E);
   sec('Dispositivos:', p.inv.map(r => `${r.tipo}${r.sitio ? ' ' + scrub(r.sitio) : ''}, día ${dayNum(r.fecha) ?? '?'}`));
-  if (p.labs.length) sec('Laboratorio (más reciente ← anterior):', LABS.map(x => { const v = p.labs.map(r => r[x.k]).filter(y => num(y) != null).slice(0, 3); return v.length ? `${x.l.replace(' ×10³', ' (×10³)')}: ${v.map(dec).join(' ← ')}` : null; }));
+  if (p.labs.length) sec('Laboratorio (más reciente ← anterior):', allLabs().map(x => { const v = p.labs.map(r => r[x.k]).filter(y => num(y) != null).slice(0, 3); return v.length ? `${x.l.replace(' ×10³', ' (×10³)')}${x.u ? ' (' + x.u + ')' : ''}: ${v.map(dec).join(' ← ')}` : null; }));
   sec('Cultivos:', p.cult.map(r => `${r.tipo} (tomado ${ago(r.fecha)}): ${scrub(r.res) || 'pendiente'}`));
   const P = [];
   PL.forEach(([k, l]) => { const a = scrub(p.ev.pl[k + '_p']), pl = scrub(p.ev.pl[k + '_plan']); if (a || pl) P.push(`${l}: ${a || '—'}${pl ? ' | Plan: ' + pl : ''}`); });
@@ -680,8 +820,9 @@ async function sync(manual) {
       if (l.files && l.files[0]) { id = l.files[0].id; remote = await (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json(); }
     }
     let changed = remote && Array.isArray(remote.pts) ? merge(remote.pts) : false;
+    if (remote && remote.xl && (remote.xl.upd || 0) > (DB.cfg.xlabsUpd || 0)) { DB.cfg.xlabs = remote.xl.data || []; DB.cfg.xlabsUpd = remote.xl.upd; persist(); changed = true; }
     if (remote && remote.nrm && (remote.nrm.upd || 0) > (DB.cfg.nrmUpd || 0)) { DB.cfg.nrm = remote.nrm.data || {}; DB.cfg.nrmUpd = remote.nrm.upd; persist(); changed = true; }
-    const body = JSON.stringify({ app: 'uti-pase', v: 1, saved: Date.now(), pts: DB.pts.filter(p => !p.demo), nrm: { data: DB.cfg.nrm || {}, upd: DB.cfg.nrmUpd || 0 } });
+    const body = JSON.stringify({ app: 'uti-pase', v: 1, saved: Date.now(), pts: DB.pts.filter(p => !p.demo), nrm: { data: DB.cfg.nrm || {}, upd: DB.cfg.nrmUpd || 0 }, xl: { data: DB.cfg.xlabs || [], upd: DB.cfg.xlabsUpd || 0 } });
     if (id) await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
     else {
       const bd = 'uti' + uid();
