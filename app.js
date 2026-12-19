@@ -1,5 +1,6 @@
 'use strict';
-(() => {
+window.UTI_START = () => {
+if (window.__utiStarted) return; window.__utiStarted = true;
 /* ============ utilidades ============ */
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -24,10 +25,11 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; c
 /* ============ datos ============ */
 const K = 'uti-pase-v1';
 let DB = { pts: [], cfg: { clientId: '' }, sync: {} };
-try { const s = JSON.parse(localStorage.getItem(K)); if (s && Array.isArray(s.pts)) DB = Object.assign(DB, s); } catch (e) {}
+const SHARED = window.UTI_STORE.mode() === 'shared';
+try { const s = JSON.parse(window.UTI_STORE.load()); if (s && Array.isArray(s.pts)) DB = Object.assign(DB, s); } catch (e) {}
 DB.cfg = DB.cfg || {}; DB.sync = DB.sync || {};
 if (DB.cfg.serv == null) DB.cfg.serv = 'SERVICIO MEDICINA HFBC';
-const persist = () => { try { localStorage.setItem(K, JSON.stringify(DB)); } catch (e) { toast('No se pudo guardar en este dispositivo'); } };
+const persist = () => window.UTI_STORE.save(JSON.stringify(DB));
 const live = () => DB.pts.filter(p => !p.deleted);
 const newPt = () => ({ id: uid(), cama: '', ini: '', edad: '', sexo: '', peso: '', talla: '', ingreso: today(), dx: '', alergias: '', tto: '', nota: '',
   grav: '', cont: '', prop: '', ingSua: '', ingSala: '', motivo: '', anam: '', labsIng: '', sint: '',
@@ -68,6 +70,7 @@ function demoPt() {
     pl: { hemo_p: 'Shock séptico en resolución, PAM >65 con NA en descenso. Lactato en descenso.', hemo_plan: 'Destete de NA según PAM.', resp_p: 'En VMI, PaFi 210.', resp_plan: 'Evaluar PVE mañana.', inf_p: 'NAC grave por S. pneumoniae, día 4 de meropenem.', inf_plan: 'Desescalar según antibiograma.' }, tvp: 'Heparina 5000 UI c/12 h SC', ue: 'Omeprazol 40 mg/día EV', social: 'Familia informada.' };
   return p;
 }
+if (SHARED) DB.seeded = true;
 if (!DB.pts.length && !DB.sync.last && !DB.seeded) { DB.pts.push(demoPt()); DB.seeded = true; persist(); }
 
 /* ============ cálculos clínicos ============ */
@@ -593,11 +596,19 @@ function openSettings() {
   <p class="muted">URL de redirección para Google Cloud: <b>${esc(redirectUri())}</b></p></section>
   <section class="card"><h3>Firma de la evolución</h3><div class="f"><label>Tu nombre (INT.)<input id="cInt" value="${esc(DB.cfg.int || '')}"></label><label>Servicio<input id="cServ" value="${esc(DB.cfg.serv || '')}"></label></div></section>
   <section class="card"><h3>Textos normales</h3><p class="muted">Los textos que pega el botón "Normal" en examen físico y planes. Escribe "o/a" (orientado/a) y la app lo ajusta al sexo del paciente.</p><button id="nrmB">Editar textos normales</button></section>
-  <section class="card"><h3>Respaldo manual</h3><div class="row"><button id="expB">Descargar respaldo</button><label class="p" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;min-height:44px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer">Importar respaldo<input type="file" id="impF" accept=".json,application/json" hidden></label></div></section>
+  <section class="card"><h3>Seguridad</h3>${SHARED ? `<p class="muted">Modo <b>equipo compartido</b>: los pacientes solo viven en esta pestaña y en tu Drive. Al salir, al cerrar la pestaña o tras ${window.UTI_STORE.lockMin()} minutos sin uso, se borran de este equipo.</p><div class="row"><button class="p" id="outB2">Salir ahora</button><button id="toOwnB">Usar como mi dispositivo</button></div>` : `<p class="muted">Modo <b>mi dispositivo</b>: los datos están cifrados con tu PIN.</p><div class="row"><button class="p" id="lockB">Bloquear ahora</button><button id="pinB">Cambiar PIN</button><button id="toShB">Cambiar a equipo compartido</button></div>`}
+  <div class="f" style="margin-top:10px"><label>${SHARED ? 'Cerrar sesión' : 'Bloquear'} tras<select id="lkMin">${[5, 10, 15, 30].map(m => `<option value="${m}"${m === window.UTI_STORE.lockMin() ? ' selected' : ''}>${m} minutos sin uso</option>`).join('')}</select></label></div></section>
+  <section class="card"><h3>Respaldo manual</h3>${SHARED ? '<p class="muted">Desactivado en equipo compartido, para no dejar archivos con pacientes en este equipo.</p>' : ''}<div class="row"${SHARED ? ' hidden' : ''}><button id="expB">Descargar respaldo</button><label class="p" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;min-height:44px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer">Importar respaldo<input type="file" id="impF" accept=".json,application/json" hidden></label></div></section>
   <section class="card"><h3>Borrar datos de este dispositivo</h3><p class="muted">Útil al terminar la rotación. No borra el archivo en Drive.</p><button class="danger" id="wipeB">Borrar todo</button></section>`);
   const saveCid = () => { DB.cfg.clientId = $('cid').value.trim(); persist(); };
   $('cid').addEventListener('change', saveCid);
   $('nrmB').addEventListener('click', openNorm);
+  $('lkMin').addEventListener('change', e => { window.UTI_STORE.setLockMin(+e.target.value); toast('Guardado'); });
+  $('lockB')?.addEventListener('click', () => { closeDlg(); window.UTI_STORE.lock(); });
+  $('pinB')?.addEventListener('click', () => { closeDlg(); window.UTI_STORE.changePin(); });
+  $('toShB')?.addEventListener('click', () => confirmDlg('¿Cambiar a equipo compartido?', 'Se borran los datos cifrados de este dispositivo y el PIN. Tus pacientes siguen en Drive.' + (DB.sync.dirty ? ' OJO: hay cambios que aún no se suben a Drive y se perderían; sincroniza antes.' : ''), () => window.UTI_STORE.toShared(), 'Cambiar'));
+  $('outB2')?.addEventListener('click', () => leaveShared());
+  $('toOwnB')?.addEventListener('click', () => confirmDlg('¿Usar este equipo como tu dispositivo?', 'Solo si el equipo es tuyo. Vas a crear un PIN y los pacientes quedarán guardados cifrados aquí.', () => window.UTI_STORE.toOwn(), 'Continuar', false));
   $('cInt').addEventListener('change', e => { DB.cfg.int = e.target.value.trim(); persist(); });
   $('cServ').addEventListener('change', e => { DB.cfg.serv = e.target.value.trim(); persist(); });
   $('conB').addEventListener('click', () => { saveCid(); if (DB.sync.on && tok()) { closeDlg(); sync(true); } else connect(); });
@@ -625,20 +636,23 @@ function connect() {
   const cid = (DB.cfg.clientId || window.UTI_CONFIG?.clientId || '').trim();
   if (!cid) { openSettings(); toast('Primero pega tu Client ID de Google'); return; }
   if (!navigator.onLine) { toast('Sin conexión a internet'); return; }
-  const st = uid(); try { localStorage.setItem('uti-oauth-state', st); } catch (e) {}
+  const st = uid(); try { sessionStorage.setItem('uti-oauth-state', st); } catch (e) {}
   persist();
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: cid, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', state: st });
+  window.UTI_STORE.flush().then(() => location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: cid, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', state: st }));
 }
 function handleRedirect() {
   const h0 = location.hash; if (!/access_token=|error=/.test(h0)) return false;
   const h = new URLSearchParams(h0.slice(1)); history.replaceState(null, '', location.pathname + location.search);
-  let st = null; try { st = localStorage.getItem('uti-oauth-state'); localStorage.removeItem('uti-oauth-state'); } catch (e) {}
+  let st = null; try { st = sessionStorage.getItem('uti-oauth-state'); sessionStorage.removeItem('uti-oauth-state'); } catch (e) {}
   if (h.get('error')) { toast('Google no autorizó la conexión (' + h.get('error') + ')'); return false; }
   if (!st || h.get('state') !== st) { toast('Respuesta de Google no válida. Intenta de nuevo.'); return false; }
   DB.sync.token = h.get('access_token'); DB.sync.exp = Date.now() + (+h.get('expires_in') || 3600) * 1000; DB.sync.on = true; persist(); return true;
 }
 async function api(url, o = {}) {
-  const r = await fetch(url, { ...o, headers: { Authorization: 'Bearer ' + tok(), ...(o.headers || {}) } });
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000); let r;
+  try { r = await fetch(url, { ...o, signal: ac.signal, headers: { Authorization: 'Bearer ' + tok(), ...(o.headers || {}) } }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'Google no respondió en 20 s' : 'sin conexión con Google'); }
+  finally { clearTimeout(tm); }
   if (r.status === 401) { DB.sync.token = ''; persist(); throw new Error('auth'); }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r;
@@ -681,6 +695,7 @@ async function sync(manual) {
     if (e.message === 'auth') { if (manual) connect(); } else { stErr = e.message; if (manual) toast('Error al sincronizar: ' + e.message); }
   } finally { syncing = false; setStatus(); }
 }
+window.UTI_SYNC_NOW = async () => { for (let i = 0; i < 60 && syncing; i++) await new Promise(r => setTimeout(r, 250)); if (DB.sync.on && tok() && DB.sync.dirty) await sync(false); return !DB.sync.dirty || !DB.pts.some(p => !p.demo); };
 function setStatus(force) {
   const b = $('syncBtn'), s = DB.sync; let st, t;
   if (force === 'busy') { st = 'busy'; t = 'Sincronizando…'; }
@@ -690,6 +705,7 @@ function setStatus(force) {
   else if (stErr) { st = 'err'; t = 'Drive: error, reintentar'; }
   else { st = 'ok'; t = s.dirty ? 'Drive: guardando…' : 'Drive ✓ ' + (s.last ? new Date(s.last).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''); }
   b.dataset.st = st; b.textContent = t;
+  const sb = $('shBan'); if (sb) { const bad = s.dirty && (!s.on || !navigator.onLine || !tok() || stErr); sb.classList.toggle('bad', !!bad); $('shTxt').textContent = bad ? 'Cambios SIN guardar en Drive: reconecta antes de salir' : 'Equipo compartido · nada se guarda en este equipo'; }
 }
 $('syncBtn').addEventListener('click', () => DB.sync.on ? sync(true) : openSettings());
 addEventListener('online', () => { setStatus(); scheduleSync(); });
@@ -698,9 +714,16 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(setStatus, 60000);
 
 /* ============ inicio ============ */
+function leaveShared() { closeDlg(); if (DB.sync.dirty && DB.pts.some(p => !p.demo) && !(DB.sync.on && tok() && navigator.onLine)) confirmDlg('¿Salir sin guardar?', 'Hay cambios que no se han subido a Drive (sin conexión o la conexión con Google venció). Si sales ahora se pierden. Reconecta con el botón de Drive para guardarlos.', () => window.UTI_STORE.endShared(), 'Salir igual'); else window.UTI_STORE.endShared(); }
+if (SHARED) {
+  const bn = document.createElement('div'); bn.id = 'shBan'; bn.className = 'shban';
+  bn.innerHTML = '<span id="shTxt">Equipo compartido · nada se guarda en este equipo</span><button id="outB">Salir</button>';
+  document.querySelector('.top').after(bn); $('outB').addEventListener('click', leaveShared);
+}
 const fromGoogle = handleRedirect();
 if (innerWidth >= 900) { const f = live().sort(byCama)[0]; if (f) cur = f.id; }
 renderAll(); setStatus();
 if (fromGoogle) { toast('Conectado con Google Drive'); sync(false); } else if (DB.sync.on && tok()) sync(false);
+else if (SHARED && !DB.sync.on) openDlg(head('Conecta tu Drive') + `<p>En equipo compartido tus pacientes se cargan desde tu Google Drive y no se guardan en este equipo.</p>${(DB.cfg.clientId || window.UTI_CONFIG?.clientId) ? '' : '<p class="warn">Falta tu Client ID. Pégalo en Ajustes, o mejor, déjalo guardado en config.js en GitHub para no escribirlo en cada equipo.</p>'}<div class="row" style="justify-content:flex-end"><button data-close>Ahora no</button><button class="p" id="shCon">Conectar con Google</button></div>`) || $('shCon').addEventListener('click', connect);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-})();
+};

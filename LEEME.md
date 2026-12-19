@@ -72,7 +72,7 @@ Usa **solo cama e iniciales**. No ingreses nombres, RUT, fotos ni datos que iden
 ## Actualizar la app a una versión nueva
 
 1. En tu repositorio de GitHub toca **Add file → Upload files**.
-2. Sube estos 3 archivos del zip nuevo: `app.js`, `styles.css` y `sw.js`. GitHub reemplaza los anteriores.
+2. Sube los archivos que cambiaron en el zip nuevo (si tienes duda, súbelos todos: GitHub reemplaza los anteriores).
 3. Toca **Commit changes** y espera 1 o 2 minutos.
 4. En el iPad, cierra la app por completo y ábrela dos veces.
 

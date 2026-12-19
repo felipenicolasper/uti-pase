@@ -1,6 +1,6 @@
 // Service worker: permite abrir la app sin internet.
-const V = 'uti-pase-v5';
-const ASSETS = ['./', 'index.html', 'app.js', 'styles.css', 'config.js', 'manifest.webmanifest',
+const V = 'uti-pase-v6';
+const ASSETS = ['./', 'index.html', 'app.js', 'styles.css', 'config.js', 'lock.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -136,3 +136,28 @@ button.mini{min-height:34px;padding:0 12px;font-size:14px;color:var(--pri)}
 .sysb textarea,.sysb input{color:var(--ink);font-weight:400}
 .et input.t-time{min-width:100px}
 .dlg .res{position:sticky;bottom:-18px;box-shadow:0 -6px 14px rgb(0 0 0/.12)}
+
+/* bloqueo */
+body.locked{overflow:hidden}
+body.locked>header,body.locked>.app{visibility:hidden}
+#lockScr{position:fixed;inset:0;z-index:100;background:var(--bg2);display:flex;align-items:center;justify-content:center;padding:24px env(safe-area-inset-right) calc(24px + env(safe-area-inset-bottom)) env(safe-area-inset-left);overflow:auto}
+#lockScr[hidden]{display:none}
+.lk{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.lk h1{font-size:28px;font-weight:800;margin-top:6px}
+.lks{color:var(--mut);margin:0;font-size:16px}
+.lke{color:var(--red);margin:0;min-height:22px;font-size:15px;font-weight:600}
+.dots{display:flex;gap:14px;margin:14px 0 4px}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);display:block}
+.dots i.on{background:var(--ink)}
+.dots.shake{animation:sh .35s}
+@keyframes sh{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.pad{display:grid;grid-template-columns:repeat(3,78px);gap:14px;margin-top:6px}
+.pad button{height:78px;border-radius:50%;font-size:30px;font-weight:600;background:var(--card)}
+.pad button:active{background:var(--pri2)}
+.lkl{border:0;background:none;color:var(--pri);margin-top:8px}
+.ch{display:flex;flex-direction:column;gap:12px;width:100%;margin-top:12px}
+.ch button{height:auto;white-space:normal;text-align:left;padding:16px;display:flex;flex-direction:column;gap:4px;border-radius:14px}
+.ch b{font-size:18px}.ch span{font-weight:400;color:var(--mut);font-size:15px}
+.shban{position:sticky;top:64px;z-index:9;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 16px;background:var(--ambbg);color:var(--amb);font-weight:600;font-size:15px}
+.shban.bad{background:var(--red);color:#fff}
+.shban button{min-height:36px}
