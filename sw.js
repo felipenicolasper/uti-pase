@@ -1,5 +1,5 @@
 // Service worker: permite abrir la app sin internet.
-const V = 'uti-pase-v3';
+const V = 'uti-pase-v5';
 const ASSETS = ['./', 'index.html', 'app.js', 'styles.css', 'config.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 

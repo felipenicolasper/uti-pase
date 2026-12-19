@@ -135,3 +135,4 @@ button.mini{min-height:34px;padding:0 12px;font-size:14px;color:var(--pri)}
 .sysb label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 .sysb textarea,.sysb input{color:var(--ink);font-weight:400}
 .et input.t-time{min-width:100px}
+.dlg .res{position:sticky;bottom:-18px;box-shadow:0 -6px 14px rgb(0 0 0/.12)}

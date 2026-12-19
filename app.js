@@ -30,12 +30,12 @@ if (DB.cfg.serv == null) DB.cfg.serv = 'SERVICIO MEDICINA HFBC';
 const persist = () => { try { localStorage.setItem(K, JSON.stringify(DB)); } catch (e) { toast('No se pudo guardar en este dispositivo'); } };
 const live = () => DB.pts.filter(p => !p.deleted);
 const newPt = () => ({ id: uid(), cama: '', ini: '', edad: '', sexo: '', peso: '', talla: '', ingreso: today(), dx: '', alergias: '', tto: '', nota: '',
-  prop: '', ingSua: '', ingSala: '', motivo: '', anam: '', labsIng: '', sint: '',
+  grav: '', cont: '', prop: '', ingSua: '', ingSala: '', motivo: '', anam: '', labsIng: '', sint: '',
   ant: { med: '', farm: '', qx: '', hosp: '', hab: '', inm: '', func: '', soc: '' },
   ev: { fecha: '', h24: '', ef: {}, pl: {}, tvp: '', ue: '', social: '' },
   sed: { rass: '', cam: '', gcs: '', sedo: '' }, vm: { soporte: '', modo: '', fio2: '', peep: '', vt: '', pao2: '' },
   sv: [], dva: [], inv: [], atb: [], cult: [], bh: [], labs: [], ic: [], pend: [], alta: [], upd: Date.now() });
-function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); p.ant = Object.assign(b.ant, p.ant); p.ev = Object.assign(b.ev, p.ev); p.ev.ef = Object.assign({}, p.ev.ef); p.ev.pl = Object.assign({}, p.ev.pl); return p; }
+function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); p.ant = Object.assign(b.ant, p.ant); p.ev = Object.assign(b.ev, p.ev); p.ev.ef = Object.assign({}, p.ev.ef); p.ev.pl = Object.assign({}, p.ev.pl); if (p.nota && !p.cont) { p.cont = p.nota; p.nota = ''; } return p; }
 DB.pts.forEach(norm);
 const SORT = { sv: r => r.t, labs: r => (r.fecha || '') + 'T' + (r.hora || ''), bh: r => r.fecha };
 function touch(p) {
@@ -49,7 +49,7 @@ function demoPt() {
   const hAgo = h => { const x = new Date(Date.now() - h * 36e5); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}T${p2(x.getHours())}:00`; };
   const p = newPt(), d = n => { const x = new Date(); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`; };
   Object.assign(p, { demo: true, cama: '3', ini: 'R.M.', edad: '67', sexo: 'M', peso: '78', talla: '172', ingreso: d(3), dx: 'Shock séptico de foco pulmonar\nNAC grave\nDM2', alergias: 'No conocidas',
-    tto: 'Meropenem 1 g c/8 h EV\nVancomicina según niveles\nHeparina profiláctica\nInsulina en infusión según protocolo', nota: 'Tendencia a menor requerimiento de NA. Evaluar prueba de ventilación espontánea mañana.' });
+    tto: 'Meropenem 1 g c/8 h EV\nVancomicina según niveles\nHeparina profiláctica\nInsulina en infusión según protocolo', nota: '', grav: 'inestable', cont: 'Si PAM <65: subir NA hasta 0,3 µg/kg/min y avisar a residente.\nSi desatura <90%: aspirar, revisar TOT y ajustar FiO2.' });
   p.sed = { rass: '-2', cam: 'Negativo', gcs: '10', sedo: 'Fentanilo 50 µg/h, propofol 10 mL/h' };
   p.vm = { soporte: 'VMI', modo: 'VC', fio2: '40', peep: '8', vt: '420', pao2: '84' };
   p.sv = [{ t: hAgo(1), pas: '98', pad: '54', fc: '104', fr: '18', temp: '37.9', sat: '94', hgt: '168' }, { t: hAgo(5), pas: '92', pad: '50', fc: '112', fr: '18', temp: '38.3', sat: '93', hgt: '190' }, { t: hAgo(11), pas: '88', pad: '48', fc: '118', fr: '20', temp: '38.6', sat: '92', hgt: '205' }];
@@ -174,23 +174,23 @@ const NORM_DEF = {
     neuro: 'Vigil, orientado/a en TEP, lenguaje fluido y coherente, nomina, repite, sigue órdenes. RFM consensuado y directo (+). Pares craneales indemnes. Sin dismetrías ni disdiadococinesia. Sensibilidad superficial y profunda conservada. M5 en todas las extremidades. Reflejos presentes. RCP indiferente/flexor. Marcha no evaluada.'
   },
   pl: {
-    neuro_p: 'VIGIL, ORIENTADO/A, SIN DÉFICIT NEUROLÓGICO FOCAL. SIN SEDACIÓN, DOLOR CONTROLADO, SIN DELIRIUM (CAM-ICU NEGATIVO).',
-    neuro_plan: 'ANALGESIA SOS. PREVENCIÓN DE DELIRIUM: REORIENTACIÓN, CICLO SUEÑO-VIGILIA, MOVILIZACIÓN PRECOZ.',
-    hemo_p: 'HD ESTABLE, BIEN PERFUNDIDO/A, SIN REQUERIMIENTO DE DVA. SERIE ROJA CONSERVADA, SIN CRITERIOS DE TRANSFUSIÓN.',
-    hemo_plan: 'MONITORIZACIÓN HEMODINÁMICA.',
-    resp_p: 'BUENA MECÁNICA VENTILATORIA, SIN APREMIO RESPIRATORIO. NORMOSATURANDO AMBIENTAL.',
-    resp_plan: 'O2 SOS PARA MANTENER SAT >93%.',
-    inf_p: 'AFEBRIL, PII BAJOS, SIN EVIDENCIA DE FOCO INFECCIOSO ACTIVO, SIN INDICACIÓN DE ANTIBIOTERAPIA.',
-    inf_plan: 'SI FIEBRE, PANCULTIVAR.',
-    nefro_p: 'FUNCIÓN RENAL CONSERVADA, ELP EN RANGO, DIURESIS ESPONTÁNEA.',
-    nefro_plan: 'MANTENER EUVOLEMIA, EVITAR NEFROTÓXICOS.',
-    dig_p: 'ABDOMEN BLANDO E INDOLORO, TRÁNSITO INTESTINAL CONSERVADO. TOLERANDO RÉGIMEN ___.',
-    dig_plan: 'AVANZAR RÉGIMEN SEGÚN TOLERANCIA.',
-    meta_p: 'BUEN CONTROL METABÓLICO, GLICEMIAS EN RANGO.',
-    meta_plan: 'CONTROL CON HGT CADA 12 H.',
-    hema_p: 'SIN SANGRADO ACTIVO, PLAQUETAS EN RANGO, SIN COAGULOPATÍA.',
-    hema_plan: 'MANTENER PROFILAXIS DE TVP Y DE ÚLCERA POR ESTRÉS.',
-    social: 'PENDIENTE ENTREGA DE INFORMACIÓN A FAMILIARES.'
+    neuro_p: 'Vigil, orientado/a, sin déficit neurológico focal. Sin sedación, dolor controlado, sin delirium (CAM-ICU negativo).',
+    neuro_plan: 'Analgesia SOS. Prevención de delirium: reorientación, ciclo sueño-vigilia, movilización precoz.',
+    hemo_p: 'HD estable, bien perfundido/a, sin requerimiento de DVA. Serie roja conservada, sin criterios de transfusión.',
+    hemo_plan: 'Monitorización hemodinámica.',
+    resp_p: 'Buena mecánica ventilatoria, sin apremio respiratorio. Normosaturando ambiental.',
+    resp_plan: 'O2 SOS para mantener SAT >93%.',
+    inf_p: 'Afebril, PII bajos, sin evidencia de foco infeccioso activo, sin indicación de antibioterapia.',
+    inf_plan: 'Si fiebre, pancultivar.',
+    nefro_p: 'Función renal conservada, ELP en rango, diuresis espontánea.',
+    nefro_plan: 'Mantener euvolemia, evitar nefrotóxicos.',
+    dig_p: 'Abdomen blando e indoloro, tránsito intestinal conservado. Tolerando régimen ___.',
+    dig_plan: 'Avanzar régimen según tolerancia.',
+    meta_p: 'Buen control metabólico, glicemias en rango.',
+    meta_plan: 'Control con HGT cada 12 h.',
+    hema_p: 'Sin sangrado activo, plaquetas en rango, sin coagulopatía.',
+    hema_plan: 'Mantener profilaxis de TVP y de úlcera por estrés.',
+    social: 'Pendiente entrega de información a familiares.'
   }
 };
 const normRaw = (g, k) => { const o = DB.cfg.nrm?.[g]?.[k]; return o != null ? o : (NORM_DEF[g][k] ?? ''); };
@@ -272,7 +272,7 @@ function renderList() {
     const a = alerts(p), pend = p.pend.filter(x => !x.done).length;
     return `<button class="pt${p.id === cur ? ' on' : ''}${a.length ? ' al' : ''}" data-pt="${esc(p.id)}"><span class="ph"><b>Cama ${esc(p.cama || '?')}</b><span>${esc([p.ini, p.edad && p.edad + ' a', p.ingreso && dayN(p.ingreso)].filter(Boolean).join(' · '))}</span></span>
     <span class="pdx">${esc((p.dx || 'Sin diagnóstico').split('\n')[0])}</span>
-    <span class="tags">${p.demo ? '<i>Ejemplo</i>' : ''}${a.length ? `<i class="r">${a.length} alerta${a.length > 1 ? 's' : ''}</i>` : ''}${dvaOn(p) ? '<i class="r">DVA</i>' : ''}${SUP.includes(p.vm.soporte) ? `<i>${esc(p.vm.soporte)}</i>` : ''}${pend ? `<i class="w">${pend} pend.</i>` : ''}</span></button>`;
+    <span class="tags">${p.demo ? '<i>Ejemplo</i>' : ''}${p.grav ? `<i class="${p.grav === 'inestable' ? 'r' : p.grav === 'vigilar' ? 'w' : ''}">${GRAV[p.grav]}</i>` : ''}${a.length ? `<i class="r">${a.length} alerta${a.length > 1 ? 's' : ''}</i>` : ''}${dvaOn(p) ? '<i class="r">DVA</i>' : ''}${SUP.includes(p.vm.soporte) ? `<i>${esc(p.vm.soporte)}</i>` : ''}${pend ? `<i class="w">${pend} pend.</i>` : ''}</span></button>`;
   }).join('') || `<p class="muted">${q ? 'Sin resultados.' : 'Sin pacientes. Toca + Paciente.'}</p>`;
   $('nPt').textContent = live().length + (live().length === 1 ? ' paciente' : ' pacientes');
 }
@@ -340,12 +340,14 @@ const T = {
     <p class="muted">Signos vitales, balance, tratamiento, dispositivos, laboratorio, cultivos y pendientes se toman solos de las otras pestañas.</p></section>
     <section class="card"><h3>Examen físico <small>parte en blanco; "Normal" pega el texto estándar</small></h3><div class="f">${EF.map(([k, l]) => `<label class="full"><span class="sysh">${l}<button type="button" class="mini" data-norm="${k}">Normal</button></span><textarea data-path="ev.ef.${k}" rows="2">${esc(p.ev.ef[k] ?? '')}</textarea></label>`).join('')}</div></section>
     <section class="card"><h3>Planes y problemas <small>"Normal" pega tu texto estándar; revísalo siempre</small></h3><div class="f">${PL.map(([k, l]) => `<div class="full sysb"><span class="sysh"><b>${l}</b><button type="button" class="mini" data-npl="${k}">Normal</button></span>${k === 'hema' ? `<div class="f" style="margin:6px 0">${ftpIn(p, 'ev.tvp', 'Profilaxis TVP')}${ftpIn(p, 'ev.ue', 'Profilaxis úlcera por estrés')}</div>` : ''}${ftp(p, `ev.pl.${k}_p`, 'Evaluación', { rows: 2 })}${ftp(p, `ev.pl.${k}_plan`, 'Plan', { rows: 2 })}</div>`).join('')}<div class="full sysb"><span class="sysh"><b>Social</b><button type="button" class="mini" data-npl="social">Normal</button></span>${ftp(p, 'ev.social', '', { rows: 2 })}</div></div></section>
-    <div class="row"><button class="p" data-act="evo">Generar evolución</button></div>`;
+    <div class="row"><button class="p" data-act="evo">Generar evolución</button><button data-act="case">Consultar caso con Claude</button></div>`;
   },
   res: p => {
     const s = sofa(p);
     return `<section class="card"><h3>Datos del paciente</h3><div class="f">${fin(p, 'cama', 'Cama')}${fin(p, 'ini', 'Iniciales')}${fin(p, 'edad', 'Edad (años)', { n: 1 })}${fsel(p.sexo, 'data-f="sexo"', 'Sexo', [['', ''], ['M', 'Masculino'], ['F', 'Femenino']])}${fin(p, 'peso', 'Peso (kg)', { n: 1 })}${fin(p, 'talla', 'Talla (cm)', { n: 1 })}${fin(p, 'ingreso', 'Ingreso a UTI', { type: 'date' })}${fin(p, 'alergias', 'Alergias', { ph: 'No conocidas' })}
-    ${fta(p, 'dx', 'Diagnósticos', { ph: 'Uno por línea' })}${fta(p, 'tto', 'Tratamiento', { rows: 4 })}${fta(p, 'nota', 'Evolución y plan')}</div></section>
+    ${fta(p, 'dx', 'Diagnósticos', { ph: 'Uno por línea' })}${fta(p, 'tto', 'Tratamiento', { rows: 4 })}</div></section>
+    <section class="card"><h3>Para la entrega de turno</h3><div class="f">${fsel(p.grav, 'data-f="grav"', 'Gravedad', [['', 'Sin clasificar'], ['inestable', '🔴 Inestable'], ['vigilar', '🟡 Vigilar'], ['estable', '🟢 Estable']])}<div class="out"><small>Sugerida por reglas</small><b style="font-size:18px">${GRAV[sugGrav(p).g]}</b><span>${esc(sugGrav(p).why)}</span></div>
+    ${fta(p, 'cont', 'Si pasa → hacer (contingencias para el turno)', { rows: 3, ph: 'Si PAM <65: subir NA y avisar…' })}</div><p class="muted">La gravedad la decides tú. La sugerencia solo aplica reglas fijas (DVA, PAM, soporte ventilatorio y alertas) y no reemplaza tu evaluación.</p></section>
     <section class="card"><h3>Ficha de ingreso <small>se llena una vez y se repite en cada evolución</small></h3><div class="f">${fin(p, 'prop', 'Proporcionalidad terapéutica', { ph: 'UPC' })}${fin(p, 'ingSua', 'Ingreso a SUA', { type: 'date' })}${fin(p, 'ingSala', 'Ingreso a sala', { type: 'date' })}
     ${ANT.filter(([k]) => k !== 'alergias').map(([k, l]) => ftp(p, 'ant.' + k, l, { rows: 2 })).join('')}${fta(p, 'motivo', 'Motivo de consulta', { rows: 2 })}${fta(p, 'anam', 'Anamnesis de ingreso', { rows: 4 })}${fta(p, 'labsIng', 'Laboratorios de ingreso', { rows: 3 })}</div></section>
     <section class="card"><h3>SOFA <span class="big">${s.total}</span><small>${s.n} de 6 componentes con datos</small></h3><div class="sofa">${s.parts.map(x => `<div class="${x.s >= 3 ? 'bad' : ''}"><small>${x.n}</small><b>${x.s ?? '—'}</b><span>${esc(x.t)}</span></div>`).join('')}</div>
@@ -402,6 +404,7 @@ D.addEventListener('click', e => {
     if (k === 'labs') { const r = p.labs[i]; confirmDlg('¿Eliminar este examen?', `Se borra la fila del ${dm(r?.fecha) || '?'}${r?.hora ? ' ' + r.hora : ''} con todos sus valores.`, go); } else go(); return; }
   if (d.act === 'back') { view = 'list'; renderAll(); return; }
   if (d.act === 'evo') { openEvo(p); return; }
+  if (d.act === 'case') { openCase(p); return; }
   if (d.norm) { const ta = D.querySelector(`[data-path="ev.ef.${d.norm}"]`), put = () => { setPath(p, 'ev.ef.' + d.norm, normalTxt(d.norm, p)); if (!p.ev.fecha) p.ev.fecha = today(); touch(p); renderDetail(); };
     if (tv(ta?.value || p.ev.ef[d.norm])) confirmDlg('¿Reemplazar el texto?', 'Este sistema ya tiene texto escrito. Se reemplazará por el texto normal estándar.', put, 'Reemplazar', false); else put(); return; }
   if (d.npl) { const k = d.npl, paths = k === 'social' ? [['ev.social', 'social']] : [[`ev.pl.${k}_p`, k + '_p'], [`ev.pl.${k}_plan`, k + '_plan']];
@@ -428,42 +431,105 @@ function confirmDlg(t, msg, ok, label = 'Eliminar', danger = true) {
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Copiado'); } catch (e) { toast('Selecciona el texto y cópialo manualmente'); } }
 
-/* Entrega de turno */
-function handoff() {
-  const ps = live().filter(p => !p.demo).sort(byCama), list = ps.length ? ps : live().sort(byCama);
-  return list.map(p => {
-    const s = lastSV(p), a = alerts(p), sf = sofa(p), L = [];
-    L.push(`CAMA ${p.cama || '?'}${p.ini ? ' – ' + p.ini : ''}${p.edad ? ', ' + p.edad + ' a' : ''}${p.sexo ? ' ' + p.sexo : ''}${p.peso ? ', ' + p.peso + ' kg' : ''}${p.ingreso ? ' · UTI ' + dayN(p.ingreso) : ''}`);
-    if (p.dx) L.push('Dg: ' + p.dx.split('\n').filter(Boolean).join('; '));
-    if (p.alergias) L.push('Alergias: ' + p.alergias);
-    if (s) L.push(`SV ${hm(s.t)}: ` + [s.pas && `PA ${s.pas}/${s.pad || '?'} (PAM ${pamOf(s) ?? '?'})`, s.fc && 'FC ' + s.fc, s.fr && 'FR ' + s.fr, s.temp && 'T° ' + s.temp, s.sat && 'Sat ' + s.sat + '%', s.hgt && 'HGT ' + s.hgt].filter(Boolean).join(' · '));
-    const dv = p.dva.filter(r => num(r.vel) > 0); if (dv.length) L.push('DVA: ' + dv.map(r => r.droga + ' ' + dvaTxt(r, p)).join('; '));
-    if (p.vm.soporte) L.push('Soporte: ' + [p.vm.soporte, p.vm.modo, p.vm.fio2 && 'FiO₂ ' + p.vm.fio2 + '%', p.vm.peep && 'PEEP ' + p.vm.peep, p.vm.vt && 'Vt ' + p.vm.vt, pafi(p) != null && 'PaFi ' + pafi(p)].filter(Boolean).join(', '));
-    const se = [p.sed.rass !== '' && 'RASS ' + p.sed.rass, p.sed.cam && 'CAM-ICU ' + p.sed.cam.toLowerCase(), p.sed.gcs && 'GCS ' + p.sed.gcs, p.sed.sedo].filter(Boolean); if (se.length) L.push('Neuro: ' + se.join(', '));
-    const b = p.bh[0]; if (b) L.push(`BH ${dm(b.fecha)}: ${sgn(balOf(b))} mL (acum ${sgn(acum(p, 0))})` + (diuKg(b, p) != null ? `, diuresis ${fmt(diuKg(b, p), 2)} mL/kg/h` : ''));
-    if (p.atb.length) L.push('ATB: ' + p.atb.map(r => `${r.nombre || '?'} ${dayN(r.inicio)}`).join('; '));
-    if (p.inv.length) L.push('Invasivos: ' + p.inv.map(r => `${r.tipo}${r.sitio ? ' ' + r.sitio : ''} ${dayN(r.fecha)}`).join('; '));
-    const cp = p.cult.filter(r => !r.res); if (cp.length) L.push('Cultivos pendientes: ' + cp.map(r => `${r.tipo} (${dm(r.fecha)})`).join('; '));
-    const cr = p.cult.filter(r => r.res); if (cr.length) L.push('Cultivos: ' + cr.map(r => `${r.tipo}: ${r.res}`).join('; '));
-    const lb = p.labs[0]; if (lb) { const v = LABS.filter(x => num(lb[x.k]) != null).map(x => `${x.l} ${lb[x.k]}`); if (v.length) L.push(`Lab ${dm(lb.fecha)}${lb.hora ? ' ' + lb.hora : ''}: ${v.join(', ')}`); }
-    if (sf.n) L.push(`SOFA ${sf.total}${sf.n < 6 ? ` (${sf.n}/6 componentes)` : ''}`);
-    if (a.length) L.push('⚠ ' + a.join(', '));
-    if (p.tto) L.push('Tto: ' + p.tto.split('\n').filter(Boolean).join('; '));
-    if (p.nota) L.push('Plan: ' + p.nota);
-    const pe = p.pend.filter(x => !x.done); if (pe.length) L.push('Pendientes:\n' + pe.map(x => '  ☐ ' + x.txt).join('\n'));
-    const ic = p.ic.filter(x => x.estado !== 'Respondida'); if (ic.length) L.push('IC: ' + ic.map(x => `${x.esp || '?'} (${x.estado.toLowerCase()})`).join('; '));
-    const al = p.alta.filter(x => !x.done); if (al.length) L.push('Para el alta:\n' + al.map(x => '  ☐ ' + x.txt).join('\n'));
-    return L.join('\n');
-  }).join('\n\n———\n\n') || 'Sin pacientes.';
+/* Entrega de turno (I-PASS) */
+const GRAV = { inestable: '🔴 Inestable', vigilar: '🟡 Vigilar', estable: '🟢 Estable', '': 'Sin clasificar' };
+const GORD = { inestable: 0, vigilar: 1, '': 2, estable: 3 };
+function sugGrav(p) {
+  const a = alerts(p), m = pamOf(lastSV(p));
+  if (dvaOn(p)) return { g: 'inestable', why: 'Con DVA' };
+  if (m != null && m < 65) return { g: 'inestable', why: 'PAM <65' };
+  if (a.length >= 3) return { g: 'inestable', why: a.length + ' alertas activas' };
+  if (SUP.includes(p.vm.soporte)) return { g: 'vigilar', why: 'En ' + p.vm.soporte };
+  if (a.length) return { g: 'vigilar', why: a.length + ' alerta' + (a.length > 1 ? 's' : '') };
+  return { g: 'estable', why: 'Sin DVA, soporte ni alertas' };
+}
+function handoffOne(p) {
+  const L = [], sg = sugGrav(p), s = lastSV(p), a = alerts(p), lines = x => tv(x).split('\n').map(y => y.trim()).filter(Boolean);
+  L.push(`CAMA ${p.cama || '?'}${p.ini ? ' – ' + p.ini : ''}${p.edad ? ', ' + p.edad + ' a' : ''} · UTI ${dayN(p.ingreso)} · ${GRAV[p.grav || '']}${p.grav !== sg.g ? ` (reglas: ${GRAV[sg.g].slice(3).toLowerCase()})` : ''}`);
+  L.push(tv(p.sint) || (lines(p.dx).join('; ') || 'Sin diagnóstico registrado'));
+  if (tv(p.ev.h24)) L.push(`24 h${p.ev.fecha && p.ev.fecha !== today() ? ` (del ${dm(p.ev.fecha)})` : ''}: ${lines(p.ev.h24).join(' ')}`);
+  const now = [];
+  if (s) { const m = pamOf(s); now.push([m != null && `PAM ${m}`, s.fc && 'FC ' + s.fc, s.sat && 'Sat ' + s.sat + '%', s.temp && 'T° ' + dec(s.temp)].filter(Boolean).join(' · ')); }
+  const dv = p.dva.filter(r => num(r.vel) > 0); if (dv.length) now.push(dv.map(r => `${r.droga === 'Noradrenalina' ? 'NA' : r.droga} ${dvaTxt(r, p)}`).join(', '));
+  if (p.vm.soporte && p.vm.soporte !== 'Aire ambiental') now.push([p.vm.soporte, p.vm.fio2 && 'FiO2 ' + p.vm.fio2 + '%', p.vm.peep && 'PEEP ' + p.vm.peep].filter(Boolean).join(' '));
+  if (now.length) L.push('Ahora: ' + now.join(' · '));
+  if (a.length) L.push('⚠ ' + a.join(', '));
+  const pe = p.pend.filter(x => !x.done).map(x => '☐ ' + x.txt).concat(p.ic.filter(x => x.estado !== 'Respondida').map(x => `☐ IC ${x.esp || '?'} (${x.estado.toLowerCase()})`)).concat(p.cult.filter(r => !tv(r.res)).map(r => `☐ ${r.tipo} (${dm(r.fecha)}) pendiente`));
+  if (pe.length) L.push('Pendientes:\n' + pe.map(x => '  ' + x).join('\n'));
+  if (tv(p.cont)) L.push('Si pasa → hacer:\n' + lines(p.cont).map(x => '  ' + x).join('\n'));
+  return L.join('\n');
+}
+function handoff(id) {
+  const real = live().filter(p => !p.demo), base = real.length ? real : live();
+  const ps = (id ? base.filter(p => p.id === id) : base).sort((a, b) => (GORD[a.grav || ''] - GORD[b.grav || '']) || byCama(a, b));
+  if (!ps.length) return 'Sin pacientes.';
+  const n = g => base.filter(p => (p.grav || '') === g).length, d = new Date();
+  const head = id ? '' : `ENTREGA DE TURNO ${dm(today())} ${p2(d.getHours())}:${p2(d.getMinutes())} · ${base.length} paciente${base.length === 1 ? "" : "s"} (${n('inestable')} inestables, ${n('vigilar')} vigilar)\n\n`;
+  return head + ps.map(handoffOne).join('\n\n———\n\n');
 }
 $('handBtn').addEventListener('click', () => {
-  openDlg(head('Entrega de turno') + `<textarea class="out-t" id="hoT" aria-label="Entrega de turno"></textarea><div class="row" style="justify-content:flex-end"><button class="p" id="hoC">Copiar</button></div>`);
-  $('hoT').value = handoff(); $('hoC').addEventListener('click', () => copyText($('hoT').value));
+  const ps = live().filter(p => !p.demo).length ? live().filter(p => !p.demo) : live();
+  const unc = ps.filter(p => !p.grav).length;
+  openDlg(head('Entrega de turno') + `${unc ? `<p class="warn">${unc} paciente${unc > 1 ? 's' : ''} sin gravedad asignada. Asígnala en Resumen → Para la entrega de turno.</p>` : ''}
+  <div class="f" style="margin-bottom:10px"><label>Mostrar<select id="hoS"><option value="">Todos (ordenados por gravedad)</option>${ps.sort(byCama).map(p => `<option value="${esc(p.id)}">Cama ${esc(p.cama || '?')}</option>`).join('')}</select></label></div>
+  <textarea class="out-t" id="hoT" aria-label="Entrega de turno"></textarea><div class="row" style="justify-content:flex-end"><button class="p" id="hoC">Copiar</button></div>`);
+  const fill = () => $('hoT').value = handoff($('hoS').value); fill();
+  $('hoS').addEventListener('change', fill); $('hoC').addEventListener('click', () => copyText($('hoT').value));
 });
+
+/* Caso des-identificado para consultar */
+const scrub = t => tv(t).replace(/\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/g, '[RUT]').replace(/\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/g, '[fecha]').replace(/\b\d{1,3}\s*años\b/gi, '[edad]').replace(/\bcama\s*\S+/gi, '[cama]');
+function caseText(p) {
+  const L = [], sec = (t, b) => { const x = [].concat(b).filter(Boolean); if (x.length) L.push('', t, ...x); }, lines = x => scrub(x).split('\n').map(y => y.trim()).filter(Boolean);
+  const e = num(p.edad), ago = f => { const n = dayNum(f); return n == null ? '' : n === 1 ? 'hoy' : `hace ${n - 1} d`; };
+  L.push('Soy interno de medicina en una UTI médico-quirúrgica en Chile. Te comparto un caso des-identificado. Ayúdame a:',
+    '1. Priorizar los problemas activos.', '2. Identificar lo que podría no estar considerando (diagnósticos, complicaciones, profilaxis, interacciones, ajustes de dosis por función renal).',
+    '3. Sugerir preguntas o puntos a discutir en el pase de visita.', 'Explica el razonamiento fisiopatológico. Las decisiones las toma el equipo tratante.', '', 'CASO');
+  L.push(`Paciente ${p.sexo === 'F' ? 'mujer' : p.sexo === 'M' ? 'hombre' : ''} de ${e != null ? Math.floor(e / 10) * 10 + '–' + (Math.floor(e / 10) * 10 + 9) + ' años' : 'edad no registrada'}${p.peso ? ', ' + dec(p.peso) + ' kg' : ''}${p.talla ? ', ' + p.talla + ' cm' : ''}. Día ${dayNum(p.ingSua || p.ingreso) ?? '?'} de hospitalización, día ${dayNum(p.ingreso) ?? '?'} de UTI.`);
+  sec('Antecedentes:', ANT.map(([k, l]) => { const v = scrub(k === 'alergias' ? p.alergias : p.ant[k]); return v ? `${l}: ${v}` : null; }));
+  if (tv(p.motivo)) sec('Motivo de consulta:', lines(p.motivo));
+  if (tv(p.anam)) sec('Anamnesis de ingreso:', lines(p.anam));
+  sec('Diagnósticos:', lines(p.dx).map((x, i) => `${i + 1}. ${x}`));
+  if (tv(p.sint)) sec('Síntesis:', lines(p.sint));
+  if (tv(p.ev.h24)) sec('Últimas 24 h:', lines(p.ev.h24));
+  const T = [];
+  p.atb.forEach(r => T.push(`ATB: ${scrub(r.nombre)} ${scrub(r.dosis)} (día ${dayNum(r.inicio) ?? '?'})`));
+  p.dva.filter(r => num(r.vel) > 0).forEach(r => T.push(`DVA: ${r.droga} ${dvaTxt(r, p)}`));
+  if (p.vm.soporte) T.push('Soporte ventilatorio: ' + [p.vm.soporte, p.vm.modo, p.vm.fio2 && 'FiO2 ' + p.vm.fio2 + '%', p.vm.peep && 'PEEP ' + p.vm.peep, p.vm.vt && 'Vt ' + p.vm.vt + ' mL', pafi(p) != null && 'PaFi ' + pafi(p)].filter(Boolean).join(', '));
+  const se = [scrub(p.sed.sedo), p.sed.rass !== '' && 'RASS ' + p.sed.rass, p.sed.cam && 'CAM-ICU ' + p.sed.cam.toLowerCase(), p.sed.gcs && 'GCS ' + p.sed.gcs].filter(Boolean); if (se.length) T.push('Sedoanalgesia/neuro: ' + se.join(', '));
+  lines(p.tto).forEach(x => T.push(x));
+  if (tv(p.ev.tvp) || tv(p.ev.ue)) T.push(`Profilaxis: TVP ${scrub(p.ev.tvp) || '—'}; úlcera por estrés ${scrub(p.ev.ue) || '—'}`);
+  sec('Tratamiento actual:', T);
+  const s = lastSV(p), E = [];
+  if (s) E.push('Últimos SV: ' + [s.pas && `PA ${s.pas}/${s.pad || '?'} (PAM ${pamOf(s) ?? '?'})`, s.fc && 'FC ' + s.fc, s.fr && 'FR ' + s.fr, s.sat && 'Sat ' + s.sat + '%', s.temp && 'T° ' + dec(s.temp), s.hgt && 'HGT ' + s.hgt].filter(Boolean).join(', '));
+  if (p.sv.length > 1) E.push('Tendencia PAM (antiguo → reciente): ' + p.sv.slice(0, 6).reverse().map(r => pamOf(r) ?? '?').join(' → '));
+  const b = p.bh[0]; if (b) { const d = diuKg(b, p); E.push(`Balance último: ${sgn(balOf(b))} mL, acumulado ${sgn(acum(p, 0))} mL${b.diu ? `, diuresis ${b.diu} mL${d != null ? ` (${fmt(d, 2)} mL/kg/h)` : ''}` : ''}`); }
+  EF.forEach(([k, l]) => { const t = scrub(p.ev.ef[k]); if (t) E.push(`${l}: ${t}`); });
+  sec('Examen y monitorización:', E);
+  sec('Dispositivos:', p.inv.map(r => `${r.tipo}${r.sitio ? ' ' + scrub(r.sitio) : ''}, día ${dayNum(r.fecha) ?? '?'}`));
+  if (p.labs.length) sec('Laboratorio (más reciente ← anterior):', LABS.map(x => { const v = p.labs.map(r => r[x.k]).filter(y => num(y) != null).slice(0, 3); return v.length ? `${x.l.replace(' ×10³', ' (×10³)')}: ${v.map(dec).join(' ← ')}` : null; }));
+  sec('Cultivos:', p.cult.map(r => `${r.tipo} (tomado ${ago(r.fecha)}): ${scrub(r.res) || 'pendiente'}`));
+  const P = [];
+  PL.forEach(([k, l]) => { const a = scrub(p.ev.pl[k + '_p']), pl = scrub(p.ev.pl[k + '_plan']); if (a || pl) P.push(`${l}: ${a || '—'}${pl ? ' | Plan: ' + pl : ''}`); });
+  sec('Evaluación y plan actuales:', P);
+  sec('Pendientes:', p.pend.filter(x => !x.done).map(x => '- ' + scrub(x.txt)));
+  return L.join('\n');
+}
+function openCase(p) {
+  openDlg(head('Consultar caso') + `<p class="warn">Sin cama, iniciales ni fechas, y con la edad en década. Las fechas, RUT y edades escritas en texto libre se reemplazan automáticamente, pero <b>revisa el texto antes de copiarlo</b>: nombres, apellidos o detalles muy particulares no se detectan.</p>
+  <textarea class="out-t" id="csT" aria-label="Caso des-identificado"></textarea><div class="row" style="justify-content:flex-end"><button class="p" id="csC">Copiar caso</button></div>`);
+  $('csT').value = caseText(p); $('csC').addEventListener('click', () => copyText($('csT').value));
+}
 
 /* Calculadoras */
 const sel = (name, l, opts) => `<label>${l}<select name="${name}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`;
 const inp = (name, l, v = '') => `<label>${l}<input name="${name}" inputmode="decimal" value="${esc(v)}"></label>`;
+const CAP = [
+  [1, 'Actual o en el último mes', [['Cirugía menor (<45 min) planificada'], ['Cirugía mayor (>45 min) en el último mes'], ['Várices visibles'], ['Antecedente de enfermedad inflamatoria intestinal'], ['Edema de extremidades inferiores (actual)'], ['IMC >25', 'bmi25'], ['Infarto agudo al miocardio'], ['Insuficiencia cardíaca'], ['Infección grave (ej. neumonía, sepsis)'], ['Enfermedad pulmonar (EPOC, enfisema)'], ['Reposo en cama o movilidad restringida <72 h'], ['IMC >40 (suma 1 punto más)', 'bmi40'], ['Tabaquismo en el último mes'], ['Diabetes insulinorrequirente'], ['Quimioterapia'], ['Transfusión(es)'], ['Cirugía de más de 2 horas'],
+    ['Mujer: anticonceptivos orales o terapia hormonal'], ['Mujer: embarazo o posparto (<1 mes)'], ['Mujer: mortinato inexplicado, ≥3 abortos espontáneos, o parto prematuro con preeclampsia o RCIU']]],
+  [2, '', [['Cirugía mayor (>45 min) planificada'], ['Neoplasia actual o previa (excepto cáncer de piel no melanoma)'], ['Yeso o inmovilización no removible en el último mes'], ['Catéter venoso central en el último mes', 'cvc'], ['Reposo en cama ≥72 h']]],
+  [3, '', [['Antecedente de TVP, TEP o trombosis venosa superficial'], ['Antecedente familiar de trombosis'], ['Trombofilia personal o familiar (factor V Leiden, protrombina 20210A, anticoagulante lúpico, anticardiolipinas, homocisteína elevada, TIH u otra)']]],
+  [5, 'Actual o en el último mes', [['Artroplastía electiva de cadera o rodilla'], ['Fractura de cadera, pelvis o pierna'], ['Trauma grave'], ['Lesión medular con parálisis'], ['ACV']]]];
 const CALC = {
   gcs: { t: 'Glasgow', h: () => `<div class="f">${sel('o', 'Apertura ocular', [[4, '4 Espontánea'], [3, '3 A la voz'], [2, '2 Al dolor'], [1, '1 Ninguna']])}${sel('v', 'Respuesta verbal', [[5, '5 Orientado'], [4, '4 Confuso'], [3, '3 Palabras inapropiadas'], [2, '2 Sonidos incomprensibles'], [1, '1 Ninguna'], ['T', 'T Intubado (no evaluable)']])}${sel('m', 'Respuesta motora', [[6, '6 Obedece órdenes'], [5, '5 Localiza el dolor'], [4, '4 Retira al dolor'], [3, '3 Flexión anormal (decorticación)'], [2, '2 Extensión (descerebración)'], [1, '1 Ninguna']])}</div>`,
     c: v => { const o = +v.o, m = +v.m; if (v.v === 'T') return [`${o + m}T`, `Ocular ${o} + motor ${m}, verbal no evaluable por intubación.`]; const t = o + +v.v + m; return [t, t <= 8 ? 'Grave (≤8): considerar protección de vía aérea.' : t <= 12 ? 'Moderado (9–12).' : 'Leve (13–15).']; } },
@@ -481,6 +547,15 @@ const CALC = {
       const cr = n('crea'), du = n('diu'); let r = cr == null ? null : cr < 1.2 ? 0 : cr < 2 ? 1 : cr < 3.5 ? 2 : cr < 5 ? 3 : 4; if (du != null) r = Math.max(r ?? 0, du < 200 ? 4 : du < 500 ? 3 : 0); add('Renal', r);
       return [t, d.join(' · ') + '. Un aumento ≥2 puntos desde la basal por infección define sepsis (Sepsis-3).'];
     } },
+  caprini: { t: 'Caprini', h: () => { const p = curPt(); let i = 0; return `${p ? `<p class="muted">Edad, IMC y CVC precargados con los datos de cama ${esc(p.cama)}. Revísalos.</p>` : ''}<div class="f">${sel('edad', 'Edad', [[0, '≤40 años (0)'], [1, '41–60 años (1)'], [2, '61–74 años (2)'], [3, '≥75 años (3)']])}</div>
+    ${CAP.map(([pts, sub, items]) => `<h3 style="font-size:16px;margin:14px 0 8px">${pts} punto${pts > 1 ? 's' : ''} cada uno${sub ? ` <small class="muted">${sub}</small>` : ''}</h3><div class="f">${items.map(([t, id]) => `<label class="chkl full"><span>${esc(t)}</span><input type="checkbox" data-pts="${pts}"${id ? ` data-id="${id}"` : ''} name="cp${i++}" style="width:24px;height:24px;flex:none"></label>`).join('')}</div>`).join('')}`; },
+    init: f => { const p = curPt(); if (!p) return; const e = num(p.edad); if (e != null) f.querySelector('[name=edad]').value = e >= 75 ? 3 : e >= 61 ? 2 : e >= 41 ? 1 : 0;
+      const w = num(p.peso), t = num(p.talla); if (w && t) { const imc = w / (t / 100) ** 2; if (imc > 25) f.querySelector('[data-id=bmi25]').checked = true; if (imc > 40) f.querySelector('[data-id=bmi40]').checked = true; }
+      const lim = new Date(); lim.setDate(lim.getDate() - 31); if (p.inv.some(r => ['CVC', 'Catéter HD', 'PICC'].includes(r.tipo) && (!r.fecha || dParse(r.fecha) >= lim))) f.querySelector('[data-id=cvc]').checked = true; },
+    c: (v, f) => { let t = +v.edad || 0; f.querySelectorAll('input[data-pts]:checked').forEach(x => t += +x.dataset.pts);
+      const cat = t <= 1 ? 'Riesgo bajo (0–1)' : t === 2 ? 'Riesgo moderado (2)' : t <= 4 ? 'Riesgo alto (3–4)' : 'Riesgo muy alto (≥5)';
+      const rec = t === 0 ? 'Deambulación precoz.' : t <= 2 ? 'Profilaxis mecánica (compresión neumática intermitente) además de deambulación.' : t <= 4 ? 'HNF o HBPM, o profilaxis mecánica si hay alto riesgo de sangrado.' : 'Profilaxis farmacológica (HNF o HBPM) si no hay alto riesgo de sangrado; agregar mecánica según el caso.';
+      return [`${t} puntos · ${cat}`, `${rec} Orientativo según ACCP 2012 para cirugía general. Validado sobre todo en pacientes quirúrgicos; los puntos de corte cambian según la población (≥10 en artroplastía, ≥12 en fractura de cadera). Siempre evalúa el riesgo de sangrado.`]; } },
   qsofa: { t: 'qSOFA', h: () => `<div class="f"><label class="chkl"><span>FR ≥22</span><input type="checkbox" name="a" style="width:24px;height:24px"></label><label class="chkl"><span>PAS ≤100</span><input type="checkbox" name="b" style="width:24px;height:24px"></label><label class="chkl"><span>Alteración de conciencia (GCS &lt;15)</span><input type="checkbox" name="c" style="width:24px;height:24px"></label></div>`,
     c: (v, f) => { const t = ['a', 'b', 'c'].filter(k => f.querySelector(`[name=${k}]`).checked).length; return [t, t >= 2 ? '≥2: mayor riesgo de mortalidad; buscar disfunción orgánica (SOFA). No es criterio diagnóstico de sepsis.' : 'Menor de 2 no descarta sepsis.']; } },
   pam: { t: 'PAM y PaFi', h: () => `<div class="f">${inp('pas', 'PAS')}${inp('pad', 'PAD')}${inp('pao2', 'PaO₂ (mmHg)')}${inp('fio2', 'FiO₂ (%)')}</div>`,
