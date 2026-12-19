@@ -14,6 +14,9 @@ const dayN = s => { const n = dayNum(s); return n == null ? '—' : 'día ' + n;
 const fmt = (n, dec = 1) => n == null ? '—' : String(Math.round(n * 10 ** dec) / 10 ** dec).replace('.', ',');
 const hm = s => s ? String(s).slice(11, 16) : '';
 const dm = s => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
+const dfull = s => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) + '/' + String(s).slice(0, 4) : '';
+const getPath = (o, path) => path.split('.').reduce((a, k) => a == null ? a : a[k], o);
+const setPath = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); let a = o; for (const k of ks) { if (a[k] == null || typeof a[k] !== 'object') a[k] = {}; a = a[k]; } a[last] = v; };
 const sgn = n => n == null ? '—' : (n > 0 ? '+' : '') + fmt(n, 0);
 let toastT;
 function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
@@ -23,12 +26,16 @@ const K = 'uti-pase-v1';
 let DB = { pts: [], cfg: { clientId: '' }, sync: {} };
 try { const s = JSON.parse(localStorage.getItem(K)); if (s && Array.isArray(s.pts)) DB = Object.assign(DB, s); } catch (e) {}
 DB.cfg = DB.cfg || {}; DB.sync = DB.sync || {};
+if (DB.cfg.serv == null) DB.cfg.serv = 'SERVICIO MEDICINA HFBC';
 const persist = () => { try { localStorage.setItem(K, JSON.stringify(DB)); } catch (e) { toast('No se pudo guardar en este dispositivo'); } };
 const live = () => DB.pts.filter(p => !p.deleted);
 const newPt = () => ({ id: uid(), cama: '', ini: '', edad: '', sexo: '', peso: '', talla: '', ingreso: today(), dx: '', alergias: '', tto: '', nota: '',
+  prop: '', ingSua: '', ingSala: '', motivo: '', anam: '', labsIng: '', sint: '',
+  ant: { med: '', farm: '', qx: '', hosp: '', hab: '', inm: '', func: '', soc: '' },
+  ev: { fecha: '', h24: '', ef: {}, pl: {}, tvp: '', ue: '', social: '' },
   sed: { rass: '', cam: '', gcs: '', sedo: '' }, vm: { soporte: '', modo: '', fio2: '', peep: '', vt: '', pao2: '' },
   sv: [], dva: [], inv: [], atb: [], cult: [], bh: [], labs: [], ic: [], pend: [], alta: [], upd: Date.now() });
-function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); return p; }
+function norm(p) { if (p.deleted) return p; const b = newPt(); for (const k in b) if (p[k] == null) p[k] = b[k]; p.sed = Object.assign(b.sed, p.sed); p.vm = Object.assign(b.vm, p.vm); p.ant = Object.assign(b.ant, p.ant); p.ev = Object.assign(b.ev, p.ev); p.ev.ef = Object.assign({}, p.ev.ef); p.ev.pl = Object.assign({}, p.ev.pl); return p; }
 DB.pts.forEach(norm);
 const SORT = { sv: 't', labs: 'fecha', bh: 'fecha' };
 function touch(p) {
@@ -55,6 +62,10 @@ function demoPt() {
   p.ic = [{ esp: 'Infectología', fecha: d(2), estado: 'Respondida', nota: 'Desescalar según antibiograma' }];
   p.pend = [{ txt: 'Niveles de vancomicina', done: false }, { txt: 'Rx tórax control', done: false }, { txt: 'Resultado cultivo de aspirado traqueal', done: false }];
   p.alta = [{ txt: 'Suspender drogas vasoactivas ≥24 h', done: false }, { txt: 'Extubación exitosa', done: false }];
+  Object.assign(p, { prop: 'UPC', ingSua: d(4), motivo: 'Disnea y fiebre de 3 días.', sint: 'Paciente de 67 años, cursando shock séptico de foco pulmonar, día 4 UTI, en descenso de DVA.' });
+  p.ant = { med: 'DM2, HTA', farm: 'Metformina 850 mg c/12 h, losartán 50 mg/día', qx: 'Colecistectomía', hosp: '', hab: 'TBQ suspendido', inm: '', func: 'Autovalente', soc: 'Vive con esposa' };
+  p.ev = { fecha: today(), h24: 'Noche sin incidentes. Afebril desde las 04:00. Disminución progresiva de noradrenalina.', ef: { pulm: 'MP (+) disminuido en base derecha, crépitos bibasales.', abd: 'RHA (+), blando, depresible, indoloro.' },
+    pl: { hemo_p: 'Shock séptico en resolución, PAM >65 con NA en descenso. Lactato en descenso.', hemo_plan: 'Destete de NA según PAM.', resp_p: 'En VMI, PaFi 210.', resp_plan: 'Evaluar PVE mañana.', inf_p: 'NAC grave por S. pneumoniae, día 4 de meropenem.', inf_plan: 'Desescalar según antibiograma.' }, tvp: 'Heparina 5000 UI c/12 h SC', ue: 'Omeprazol 40 mg/día EV', social: 'Familia informada.' };
   return p;
 }
 if (!DB.pts.length && !DB.sync.last && !DB.seeded) { DB.pts.push(demoPt()); DB.seeded = true; persist(); }
@@ -124,9 +135,9 @@ function sofa(p) {
 const DRUGS = ['Noradrenalina', 'Adrenalina', 'Vasopresina', 'Dopamina', 'Dobutamina', 'Milrinona', 'Otra'];
 const LABS = [
   { k: 'hb', l: 'Hb', bad: v => v < 10 }, { k: 'gb', l: 'GB', bad: v => v < 4 || v > 12 }, { k: 'plq', l: 'Plaq ×10³', bad: v => v < 150 },
-  { k: 'crea', l: 'Crea', bad: v => v > 1.2 }, { k: 'bun', l: 'BUN', bad: v => v > 20 }, { k: 'na', l: 'Na', bad: v => v < 135 || v > 145 }, { k: 'k', l: 'K', bad: v => v < 3.5 || v > 5 },
+  { k: 'crea', l: 'Crea', bad: v => v > 1.2 }, { k: 'bun', l: 'BUN', bad: v => v > 20 }, { k: 'na', l: 'Na', bad: v => v < 135 || v > 145 }, { k: 'k', l: 'K', bad: v => v < 3.5 || v > 5 }, { k: 'cl', l: 'Cl', bad: v => v < 98 || v > 107 },
   { k: 'pcr', l: 'PCR' }, { k: 'pct', l: 'PCT', bad: v => v > 0.5 }, { k: 'lact', l: 'Lactato', bad: v => v > 2 }, { k: 'bili', l: 'BT', bad: v => v > 1.2 },
-  { k: 'ph', l: 'pH', bad: v => v < 7.35 || v > 7.45 }, { k: 'pco2', l: 'PaCO₂', bad: v => v < 35 || v > 45 }, { k: 'pao2', l: 'PaO₂', bad: v => v < 80 }, { k: 'hco3', l: 'HCO₃', bad: v => v < 22 || v > 26 }];
+  { k: 'ph', l: 'pH', bad: v => v < 7.35 || v > 7.45 }, { k: 'pco2', l: 'PaCO₂', bad: v => v < 35 || v > 45 }, { k: 'pao2', l: 'PaO₂', bad: v => v < 80 }, { k: 'hco3', l: 'HCO₃', bad: v => v < 22 || v > 26 }, { k: 'inr', l: 'INR', bad: v => v > 1.5 }];
 const LIST = {
   sv: { add: () => ({ t: nowLocal() }), cols: [{ k: 't', l: 'Fecha y hora', type: 'datetime-local' }, { k: 'pas', l: 'PAS', n: 1, bad: v => v < 90 || v > 180 }, { k: 'pad', l: 'PAD', n: 1 },
     { l: 'PAM', calc: r => pamOf(r) ?? '—', cls: r => { const m = pamOf(r); return m != null && m < 65 ? 'r' : ''; } },
@@ -144,6 +155,92 @@ const LIST = {
 const RASS = [[4, 'Combativo', 'Violento, peligro inmediato para el personal'], [3, 'Muy agitado', 'Se retira tubos o catéteres; agresivo'], [2, 'Agitado', 'Movimientos frecuentes sin propósito; lucha con el ventilador'], [1, 'Inquieto', 'Ansioso, movimientos no agresivos'], [0, 'Alerta y tranquilo', ''], [-1, 'Somnoliento', 'Despierta a la voz y mantiene contacto visual >10 s'], [-2, 'Sedación leve', 'Despierta a la voz, contacto visual <10 s'], [-3, 'Sedación moderada', 'Se mueve o abre los ojos a la voz, sin contacto visual'], [-4, 'Sedación profunda', 'Sin respuesta a la voz; se mueve al estímulo físico'], [-5, 'No despertable', 'Sin respuesta a la voz ni al estímulo físico']];
 const ALTA_SUG = ['Sin drogas vasoactivas ≥24 h', 'Respiración espontánea estable / extubado', 'Retiro de invasivos innecesarios', 'Tolera alimentación oral o enteral', 'Sin arritmias ni sangrado activo', 'Cama en sala o intermedio disponible', 'Epicrisis e indicaciones de traslado'];
 
+/* ============ evolución ============ */
+const ANT = [['med', 'Médicos'], ['farm', 'Fármacos'], ['qx', 'Quirúrgicos'], ['hosp', 'Hospitalizaciones'], ['alergias', 'Alergias'], ['hab', 'Hábitos'], ['inm', 'Inmunizaciones'], ['func', 'Funcional'], ['soc', 'Social']];
+const EF = [['gen', 'General'], ['piel', 'Piel y mucosas'], ['cyc', 'Cabeza y cuello'], ['tor', 'Tórax'], ['pulm', 'Pulmonar'], ['card', 'Cardíaco'], ['abd', 'Abdomen'], ['gu', 'Genitourinario'], ['ext', 'Extremidades'], ['neuro', 'Neurológico']];
+const PL = [['neuro', 'Neurológico/sedoanalgesia'], ['hemo', 'Hemodinamia/CV'], ['resp', 'Respiratorio'], ['inf', 'Infeccioso'], ['nefro', 'Nefrológico'], ['dig', 'Digestivo/nutrición'], ['meta', 'Metabólico'], ['hema', 'Hematológico/profilaxis']];
+const LABG = [['Hemograma', ['hb', 'gb', 'plq']], ['Inflamatorios', ['pcr', 'pct']], ['ELP y función renal', ['na', 'k', 'cl', 'crea', 'bun']], ['Gases', ['ph', 'pco2', 'pao2', 'hco3', 'lact']], ['Coagulación', ['inr']], ['Hepático', ['bili']]];
+function normalTxt(k, p) {
+  const o = p.sexo === 'F' ? 'a' : p.sexo === 'M' ? 'o' : 'o/a';
+  return {
+    gen: `Paciente vigil, orientad${o} en TEP. Atención conservada, colabora con el examen, asintomátic${o}, afebril, buena mecánica respiratoria, sin requerimientos de O2.`,
+    piel: 'Hidratadas, perfusión conservada (llene capilar <2 segundos).',
+    cyc: 'Facie no característica. Escleras limpias, conjuntivas rosadas. Mucosa oral sin lesiones. Yugulares no ingurgitadas, no palpo adenopatías.',
+    tor: 'Simétrico, expansibilidad conservada.',
+    pulm: 'MP (+) simétrico, sin ruidos agregados.',
+    card: 'Ritmo regular en 2 tiempos, no ausculto soplos.',
+    abd: 'Sin lesiones visibles. RHA (+), blando, depresible e indoloro. Murphy (-), Blumberg (-). No palpo visceromegalias.',
+    gu: 'No evaluado formalmente.',
+    ext: 'Superiores bien perfundidas, VVP sana. Inferiores edema (-), pulsos (+/+), sin dolor a la palpación superficial ni profunda.',
+    neuro: `Vigil, orientad${o} en TEP, lenguaje fluido y coherente, nomina, repite, sigue órdenes. RFM consensuado y directo (+). Pares craneales indemnes. Sin dismetrías ni disdiadococinesia. Sensibilidad superficial y profunda conservada. M5 en todas las extremidades. Reflejos presentes. RCP indiferente/flexor. Marcha no evaluada.`
+  }[k];
+}
+const tv = s => String(s ?? '').trim();
+const dec = s => tv(s).replace('.', ',');
+function evoWarn(p) {
+  const w = [], t = today();
+  if (p.ev.fecha && p.ev.fecha !== t) w.push(`La evolución de 24 h y el examen físico son del ${dm(p.ev.fecha)}. Si ya examinaste hoy, toca "Nuevo día" y actualízalos.`);
+  const s = lastSV(p); if (!s) w.push('No hay signos vitales registrados.'); else { const h = (Date.now() - new Date(s.t)) / 36e5; if (h > 12) w.push(`Últimos signos vitales: ${dm(s.t)} ${hm(s.t)} (hace ${Math.round(h)} h).`); }
+  const l = p.labs[0]; if (l && l.fecha !== t) w.push(`Último laboratorio: ${dm(l.fecha)}.`);
+  return w;
+}
+function evolucion(p) {
+  const L = [], sec = (t, body) => { if (body == null) return; L.push('', t); [].concat(body).forEach(x => L.push(x)); };
+  const lines = s => tv(s).split('\n').map(x => x.trim()).filter(Boolean);
+  L.push('EVOLUCIÓN UTI MQ', 'CAMA ' + (p.cama || '?'), dfull(today()), `DÍA HOSP.: ${dayNum(p.ingSua || p.ingreso) ?? '—'} | DÍA UTI: ${dayNum(p.ingreso) ?? '—'}`, '');
+  L.push('PROPORCIONALIDAD TERAPÉUTICA: ' + (tv(p.prop) || '—'));
+  if (tv(p.sint)) L.push('SÍNTESIS: ' + tv(p.sint));
+  sec('ANTECEDENTES:', [...ANT.map(([k, l]) => l.toUpperCase() + ': ' + (tv(k === 'alergias' ? p.alergias : p.ant[k]) || '—')), 'PESO: ' + (p.peso ? dec(p.peso) + ' kg' : '—'),
+    `INGRESO A SUA: ${dfull(p.ingSua) || '—'} | INGRESO A UCI/UTI: ${dfull(p.ingreso) || '—'} | INGRESO A SALA: ${dfull(p.ingSala) || '—'}`]);
+  if (tv(p.motivo)) sec('MOTIVO DE CONSULTA:', lines(p.motivo));
+  if (tv(p.anam)) sec('ANAMNESIS DE INGRESO:', lines(p.anam));
+  if (tv(p.labsIng)) sec('LABORATORIOS DE INGRESO:', lines(p.labsIng));
+  sec('DIAGNÓSTICOS:', lines(p.dx).map((x, i) => `${i + 1}. ${x}`).concat(lines(p.dx).length ? [] : ['—']));
+  sec('EVOLUCIÓN ÚLTIMAS 24 H:', lines(p.ev.h24).length ? lines(p.ev.h24) : ['—']);
+  const T = [];
+  T.push('ATB: ' + (p.atb.map(r => `${tv(r.nombre) || '?'}${r.dosis ? ' ' + tv(r.dosis) : ''} (${dayN(r.inicio)})`).join('; ') || 'Sin antibióticos'));
+  const dv = p.dva.filter(r => num(r.vel) > 0); T.push('DVA: ' + (dv.map(r => `${r.droga} ${dvaTxt(r, p)} (${dec(r.vel)} mL/h)`).join('; ') || 'Sin DVA'));
+  if (p.vm.soporte) T.push('SOPORTE VENTILATORIO: ' + [p.vm.soporte, p.vm.modo, p.vm.fio2 && 'FiO2 ' + p.vm.fio2 + '%', p.vm.peep && 'PEEP ' + p.vm.peep, p.vm.vt && 'Vt ' + p.vm.vt + ' mL', pafi(p) != null && 'PaFi ' + pafi(p)].filter(Boolean).join(', '));
+  const se = [p.sed.sedo, p.sed.rass !== '' && 'RASS ' + p.sed.rass, p.sed.cam && 'CAM-ICU ' + p.sed.cam.toLowerCase(), p.sed.gcs && 'GCS ' + p.sed.gcs].filter(Boolean); T.push('SEDOANALGESIA: ' + (se.join(', ') || '—'));
+  T.push('OTROS: ' + (lines(p.tto).join('; ') || '—'));
+  sec('TRATAMIENTO ACTUAL:', T);
+  const E = [], s = lastSV(p);
+  if (s) { const ox = p.vm.soporte && p.vm.soporte !== 'Aire ambiental' ? ` (${p.vm.soporte}${p.vm.fio2 ? ' FiO2 ' + p.vm.fio2 + '%' : ''})` : '';
+    E.push(`Signos vitales (${dm(s.t)} ${hm(s.t)}): ` + [s.pas && `PA ${s.pas}/${s.pad || '?'} (PAM ${pamOf(s) ?? '?'})`, s.fc && 'FC ' + s.fc, s.fr && 'FR ' + s.fr, s.sat && 'SAT. O2 ' + s.sat + '%' + ox, s.temp && 'T° ' + dec(s.temp), s.hgt && 'HGT ' + s.hgt].filter(Boolean).join('   ')); }
+  else E.push('Signos vitales: —');
+  const b = p.bh[0]; if (b) { const d = diuKg(b, p); E.push(`Balance ${dm(b.fecha)}: ${sgn(balOf(b))} mL (acumulado ${sgn(acum(p, 0))})${b.diu ? ` | Diuresis: ${b.diu} mL${d != null ? ` (${fmt(d, 2)} mL/kg/h)` : ''}` : ''}`); }
+  EF.forEach(([k, l]) => { const t = tv(p.ev.ef[k]); if (t) E.push(`${l}: ${t}`); });
+  sec('EXAMEN FÍSICO:', E);
+  sec('DISPOSITIVOS INVASIVOS:', p.inv.length ? p.inv.map(r => `${r.tipo}${r.sitio ? ' ' + tv(r.sitio) : ''} (inst. ${dm(r.fecha) || '?'}, ${dayN(r.fecha)})`) : ['Sin dispositivos invasivos']);
+  const l0 = p.labs[0];
+  if (l0) {
+    const prev = k => { for (let j = 1; j < p.labs.length; j++) if (num(p.labs[j][k]) != null) return p.labs[j][k]; return null; };
+    const lab = k => { const x = LABS.find(y => y.k === k), pv = prev(k); return `${x.l.replace(' ×10³', '')} ${dec(l0[k])}${pv != null ? ' ← ' + dec(pv) : ''}`; };
+    sec(`LABORATORIO ${dm(l0.fecha)} (HOY ← PREVIO):`, LABG.map(([g, ks]) => { const h = ks.filter(k => num(l0[k]) != null); return h.length ? `${g}: ${h.map(lab).join('   ')}` : null; }).filter(Boolean));
+  }
+  if (p.cult.length) sec('CULTIVOS:', p.cult.map(r => `${r.tipo} (${dm(r.fecha)}): ${tv(r.res) || 'pendiente'}`));
+  const P = [];
+  PL.forEach(([k, l]) => {
+    const pr = tv(p.ev.pl[k + '_p']), pn = tv(p.ev.pl[k + '_plan']);
+    const pro = k === 'hema' && (tv(p.ev.tvp) || tv(p.ev.ue)) ? [pr, `TVP: ${tv(p.ev.tvp) || '—'} | Úlcera por estrés: ${tv(p.ev.ue) || '—'}`].filter(Boolean).join('. ') : pr;
+    if (!pro && !pn) return;
+    P.push(`${l.toUpperCase()}: ${pro || '—'}`); if (pn) P.push('PLAN: ' + pn);
+  });
+  if (tv(p.ev.social)) P.push('SOCIAL: ' + tv(p.ev.social));
+  if (P.length) sec('PLANES Y PROBLEMAS:', P);
+  const pe = p.pend.filter(x => !x.done).map(x => '☐ ' + x.txt).concat(p.ic.filter(x => x.estado !== 'Respondida').map(x => `☐ IC ${x.esp || '?'} (${x.estado.toLowerCase()})`));
+  if (pe.length) sec('PENDIENTES:', pe);
+  L.push('', 'DR.', 'INT.' + (tv(DB.cfg.int) ? ' ' + tv(DB.cfg.int) : ''));
+  if (tv(DB.cfg.serv)) L.push(tv(DB.cfg.serv));
+  return L.join('\n');
+}
+function openEvo(p) {
+  const w = evoWarn(p);
+  openDlg(head('Evolución cama ' + esc(p.cama || '?')) + (w.length ? `<div class="warn">${w.map(esc).join('<br>')}</div>` : '') +
+    `<p class="muted">Revisa el texto. Puedes corregirlo aquí antes de copiar, pero los cambios hechos aquí no se guardan en la app.</p><textarea class="out-t" id="evT" aria-label="Texto de la evolución"></textarea><div class="row" style="justify-content:flex-end"><button class="p" id="evC">Copiar evolución</button></div>`);
+  $('evT').value = evolucion(p); $('evC').addEventListener('click', () => copyText($('evT').value));
+}
+
 /* ============ render ============ */
 let cur = null, tab = 'res', view = 'list';
 function renderList() {
@@ -157,7 +254,7 @@ function renderList() {
   }).join('') || `<p class="muted">${q ? 'Sin resultados.' : 'Sin pacientes. Toca + Paciente.'}</p>`;
   $('nPt').textContent = live().length + (live().length === 1 ? ' paciente' : ' pacientes');
 }
-const TABS = [['res', 'Resumen'], ['sv', 'Signos vitales'], ['hemo', 'Hemodinamia y VM'], ['bh', 'Balance'], ['lab', 'Laboratorio'], ['inv', 'Invasivos y ATB'], ['pend', 'Pendientes']];
+const TABS = [['res', 'Resumen'], ['evo', 'Evolución'], ['sv', 'Signos vitales'], ['hemo', 'Hemodinamia y VM'], ['bh', 'Balance'], ['lab', 'Laboratorio'], ['inv', 'Invasivos y ATB'], ['pend', 'Pendientes']];
 const curPt = () => live().find(x => x.id === cur);
 function renderDetail() {
   const p = curPt(), el = $('detail');
@@ -176,6 +273,8 @@ function renderAll() { renderList(); renderDetail(); }
 const fin = (p, k, l, o = {}) => `<label class="${o.cls || ''}">${l}<input data-f="${k}" value="${esc(p[k])}"${o.type ? ` type="${o.type}"` : ''}${o.n ? ' inputmode="decimal"' : ''} placeholder="${esc(o.ph || '')}"></label>`;
 const fta = (p, k, l, o = {}) => `<label class="full">${l}<textarea data-f="${k}" rows="${o.rows || 3}" placeholder="${esc(o.ph || '')}">${esc(p[k])}</textarea></label>`;
 const fsel = (val, attr, l, opts) => `<label>${l}<select ${attr}>${opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(val ?? '') ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select></label>`;
+const ftp = (p, path, l, o = {}) => `<label class="full">${l}<textarea data-path="${path}" rows="${o.rows || 2}" placeholder="${esc(o.ph || '')}">${esc(getPath(p, path) ?? '')}</textarea></label>`;
+const ftpIn = (p, path, l) => `<label>${l}<input data-path="${path}" value="${esc(getPath(p, path) ?? '')}"></label>`;
 const oin = (p, o, k, l, x = {}) => `<label>${l}<input data-o="${o}" data-k="${k}" value="${esc(p[o][k])}"${x.n ? ' inputmode="decimal"' : ''} placeholder="${esc(x.ph || '')}"></label>`;
 
 function table(p, key) {
@@ -211,10 +310,22 @@ function spark(p) {
 }
 
 const T = {
+  evo: p => {
+    const w = p.ev.fecha && p.ev.fecha !== today();
+    return `<section class="card"><div class="sh"><h3>Evolución del día <small>${p.ev.fecha ? 'del ' + dm(p.ev.fecha) : ''}</small></h3><div class="row" style="margin:0"><button data-act="newday">Nuevo día</button><button class="p" data-act="evo">Generar evolución</button></div></div>
+    ${w ? `<p class="warn">La evolución de 24 h y el examen físico son del ${dm(p.ev.fecha)}. Si ya examinaste hoy, toca <b>Nuevo día</b>: borra esos campos y mantiene los planes.</p>` : ''}
+    <div class="f">${fta(p, 'sint', 'Síntesis (una línea)', { rows: 2, ph: 'Paciente de __ años, cursando ___, día __ UTI…' })}${ftp(p, 'ev.h24', 'Evolución últimas 24 h', { rows: 3, ph: 'Subjetivo, eventos de la noche…' })}</div>
+    <p class="muted">Signos vitales, balance, tratamiento, dispositivos, laboratorio, cultivos y pendientes se toman solos de las otras pestañas.</p></section>
+    <section class="card"><h3>Examen físico <small>parte en blanco; "Normal" pega el texto estándar</small></h3><div class="f">${EF.map(([k, l]) => `<label class="full"><span class="sysh">${l}<button type="button" class="mini" data-norm="${k}">Normal</button></span><textarea data-path="ev.ef.${k}" rows="2">${esc(p.ev.ef[k] ?? '')}</textarea></label>`).join('')}</div></section>
+    <section class="card"><h3>Planes y problemas</h3><div class="f">${PL.map(([k, l]) => `<div class="full sysb"><b>${l}</b>${k === 'hema' ? `<div class="f" style="margin:6px 0">${ftpIn(p, 'ev.tvp', 'Profilaxis TVP')}${ftpIn(p, 'ev.ue', 'Profilaxis úlcera por estrés')}</div>` : ''}${ftp(p, `ev.pl.${k}_p`, 'Evaluación', { rows: 2 })}${ftp(p, `ev.pl.${k}_plan`, 'Plan', { rows: 2 })}</div>`).join('')}${ftp(p, 'ev.social', 'Social', { rows: 2 })}</div></section>
+    <div class="row"><button class="p" data-act="evo">Generar evolución</button></div>`;
+  },
   res: p => {
     const s = sofa(p);
     return `<section class="card"><h3>Datos del paciente</h3><div class="f">${fin(p, 'cama', 'Cama')}${fin(p, 'ini', 'Iniciales')}${fin(p, 'edad', 'Edad (años)', { n: 1 })}${fsel(p.sexo, 'data-f="sexo"', 'Sexo', [['', ''], ['M', 'Masculino'], ['F', 'Femenino']])}${fin(p, 'peso', 'Peso (kg)', { n: 1 })}${fin(p, 'talla', 'Talla (cm)', { n: 1 })}${fin(p, 'ingreso', 'Ingreso a UTI', { type: 'date' })}${fin(p, 'alergias', 'Alergias', { ph: 'No conocidas' })}
     ${fta(p, 'dx', 'Diagnósticos', { ph: 'Uno por línea' })}${fta(p, 'tto', 'Tratamiento', { rows: 4 })}${fta(p, 'nota', 'Evolución y plan')}</div></section>
+    <section class="card"><h3>Ficha de ingreso <small>se llena una vez y se repite en cada evolución</small></h3><div class="f">${fin(p, 'prop', 'Proporcionalidad terapéutica', { ph: 'UPC' })}${fin(p, 'ingSua', 'Ingreso a SUA', { type: 'date' })}${fin(p, 'ingSala', 'Ingreso a sala', { type: 'date' })}
+    ${ANT.filter(([k]) => k !== 'alergias').map(([k, l]) => ftp(p, 'ant.' + k, l, { rows: 2 })).join('')}${fta(p, 'motivo', 'Motivo de consulta', { rows: 2 })}${fta(p, 'anam', 'Anamnesis de ingreso', { rows: 4 })}${fta(p, 'labsIng', 'Laboratorios de ingreso', { rows: 3 })}</div></section>
     <section class="card"><h3>SOFA <span class="big">${s.total}</span><small>${s.n} de 6 componentes con datos</small></h3><div class="sofa">${s.parts.map(x => `<div class="${x.s >= 3 ? 'bad' : ''}"><small>${x.n}</small><b>${x.s ?? '—'}</b><span>${esc(x.t)}</span></div>`).join('')}</div>
     <p class="muted">Se calcula con el último dato de cada pestaña (SOFA clásico, Vincent 1996). Si faltan componentes, el total subestima la disfunción.</p></section>
     <div class="row"><button class="danger" data-act="delpt">Eliminar paciente (alta o traslado)</button></div>`;
@@ -253,6 +364,7 @@ $('addPt').addEventListener('click', () => { const p = newPt(); DB.pts.push(p); 
 const D = $('detail');
 D.addEventListener('change', e => {
   const t = e.target, p = curPt(); if (!p) return; const d = t.dataset;
+  if (d.path) { setPath(p, d.path, t.value.trim()); if (d.path.startsWith('ev.') && !p.ev.fecha) p.ev.fecha = today(); touch(p); renderList(); return; }
   if (d.f) p[d.f] = t.value.trim();
   else if (d.o) p[d.o][d.k] = t.value.trim();
   else if (d.l) { const r = p[d.l][+d.i]; if (r) r[d.k] = t.value.trim(); }
@@ -266,6 +378,10 @@ D.addEventListener('click', e => {
   if (d.add) { const r = LIST[d.add].add(); p[d.add].unshift(r); touch(p); renderAll(); return; }
   if (d.del) { e.preventDefault(); p[d.del].splice(+d.i, 1); touch(p); renderAll(); return; }
   if (d.act === 'back') { view = 'list'; renderAll(); return; }
+  if (d.act === 'evo') { openEvo(p); return; }
+  if (d.norm) { const ta = D.querySelector(`[data-path="ev.ef.${d.norm}"]`), put = () => { setPath(p, 'ev.ef.' + d.norm, normalTxt(d.norm, p)); if (!p.ev.fecha) p.ev.fecha = today(); touch(p); renderDetail(); };
+    if (tv(ta?.value || p.ev.ef[d.norm])) confirmDlg('¿Reemplazar el texto?', 'Este sistema ya tiene texto escrito. Se reemplazará por el texto normal estándar.', put, 'Reemplazar', false); else put(); return; }
+  if (d.act === 'newday') { confirmDlg('¿Empezar la evolución de hoy?', 'Se borran la evolución de 24 h y el examen físico. Se mantienen la síntesis, los planes y todo lo demás.', () => { p.ev.h24 = ''; p.ev.ef = {}; p.ev.fecha = today(); touch(p); renderAll(); }, 'Empezar día', false); return; }
   if (d.act === 'sug') { const have = new Set(p.alta.map(x => x.txt)); ALTA_SUG.forEach(t => have.has(t) || p.alta.push({ txt: t, done: false })); touch(p); renderAll(); return; }
   if (d.act === 'delpt') confirmDlg(`¿Eliminar la cama ${p.cama || '?'}?`, 'Se borrarán todos sus datos en este dispositivo y en Drive. No se puede deshacer.', () => {
     const i = DB.pts.indexOf(p); DB.pts[i] = { id: p.id, deleted: true, upd: Date.now() }; DB.sync.dirty = true; cur = null; view = 'list'; persist(); scheduleSync(); setStatus(); renderAll(); });
@@ -279,8 +395,8 @@ function closeDlg() { ov.hidden = true; dlg.innerHTML = ''; }
 ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) closeDlg(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) closeDlg(); });
 const head = t => `<h2>${t}<button data-close aria-label="Cerrar">Cerrar</button></h2>`;
-function confirmDlg(t, msg, ok) {
-  openDlg(`<h2>${esc(t)}</h2><p>${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button data-close>Cancelar</button><button class="p" id="okB" style="background:var(--red);border-color:var(--red)">Eliminar</button></div>`);
+function confirmDlg(t, msg, ok, label = 'Eliminar', danger = true) {
+  openDlg(`<h2>${esc(t)}</h2><p>${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button data-close>Cancelar</button><button class="p" id="okB"${danger ? ' style="background:var(--red);border-color:var(--red)"' : ''}>${esc(label)}</button></div>`);
   $('okB').addEventListener('click', () => { closeDlg(); ok(); });
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Copiado'); } catch (e) { toast('Selecciona el texto y cópialo manualmente'); } }
@@ -373,10 +489,13 @@ function openSettings() {
   <div class="f"><label class="full">Client ID de Google<input id="cid" value="${esc(DB.cfg.clientId || window.UTI_CONFIG?.clientId || '')}" placeholder="xxxxx.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
   <div class="row"><button class="p" id="conB">${st.on ? 'Sincronizar ahora' : 'Conectar con Drive'}</button>${st.on ? '<button id="disB">Desconectar</button>' : ''}</div>
   <p class="muted">URL de redirección para Google Cloud: <b>${esc(redirectUri())}</b></p></section>
+  <section class="card"><h3>Firma de la evolución</h3><div class="f"><label>Tu nombre (INT.)<input id="cInt" value="${esc(DB.cfg.int || '')}"></label><label>Servicio<input id="cServ" value="${esc(DB.cfg.serv || '')}"></label></div></section>
   <section class="card"><h3>Respaldo manual</h3><div class="row"><button id="expB">Descargar respaldo</button><label class="p" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;min-height:44px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer">Importar respaldo<input type="file" id="impF" accept=".json,application/json" hidden></label></div></section>
   <section class="card"><h3>Borrar datos de este dispositivo</h3><p class="muted">Útil al terminar la rotación. No borra el archivo en Drive.</p><button class="danger" id="wipeB">Borrar todo</button></section>`);
   const saveCid = () => { DB.cfg.clientId = $('cid').value.trim(); persist(); };
   $('cid').addEventListener('change', saveCid);
+  $('cInt').addEventListener('change', e => { DB.cfg.int = e.target.value.trim(); persist(); });
+  $('cServ').addEventListener('change', e => { DB.cfg.serv = e.target.value.trim(); persist(); });
   $('conB').addEventListener('click', () => { saveCid(); if (DB.sync.on && tok()) { closeDlg(); sync(true); } else connect(); });
   $('disB')?.addEventListener('click', () => { DB.sync = { dirty: true }; persist(); setStatus(); closeDlg(); toast('Drive desconectado. Los datos siguen en este dispositivo.'); });
   $('expB').addEventListener('click', () => { const b = new Blob([JSON.stringify({ app: 'uti-pase', v: 1, saved: Date.now(), pts: DB.pts })], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `uti-pase-respaldo-${today()}.json`; document.body.appendChild(a); a.click(); a.remove(); });

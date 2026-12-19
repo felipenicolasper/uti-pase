@@ -125,3 +125,12 @@ table.et{border-collapse:collapse;width:100%;font-size:15px}
 .help ol{padding-left:20px}.help li{margin-bottom:6px}
 .f label.chkl{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink);min-height:44px}
 .sbar input{flex:1 1 auto;width:auto}.sbar button{flex:none}
+
+/* evolución */
+.sysh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+button.mini{min-height:34px;padding:0 12px;font-size:14px;color:var(--pri)}
+.sysb{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.sysb:first-child{border-top:0;padding-top:0}
+.sysb>b{font-size:16px}
+.sysb label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
+.sysb textarea,.sysb input{color:var(--ink);font-weight:400}
